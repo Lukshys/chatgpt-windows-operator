@@ -2,11 +2,11 @@
 
 **Give regular ChatGPT eyes and hands on the Windows applications you approve.**
 
-[Download the Windows installer](https://github.com/Lukshys/chatgpt-windows-operator/releases) · [Connect ChatGPT](docs/CONNECT.md) · [Use Codex locally](docs/CODEX.md) · [Security](docs/SECURITY.md)
+[Download RC2](https://github.com/Lukshys/chatgpt-windows-operator/releases/tag/v0.1.0rc2) · [Connect ChatGPT](docs/CONNECT.md) · [Use Codex locally](docs/CODEX.md) · [Security](docs/SECURITY.md)
 
-> The GitHub download marked `v0.1.0rc1` uses the original Calculator and Notepad catalog. The searchable catalog below is in the `v0.1.0rc2` source candidate. The candidate currently requires attended session approval. Trusted apps and phone use are pending release acceptance.
+> **RC2 is an attended developer preview.** Windows asks for approval once per app session. Recurring trusted-app grants and File Explorer are deferred. Phone-originated control is unverified.
 
-Windows Operator can find a supported installed application, open it, focus a window, read its interface, and interact with it using mouse and keyboard. A fresh window image lets ChatGPT check whether the action worked. In this candidate you approve each session at the PC. One approval covers multiple scoped actions until the session ends.
+Windows Operator can find a supported installed application, open it, focus a window, read its interface, and interact with it using mouse and keyboard. A fresh window image lets ChatGPT check whether the action worked. One approval at the PC covers multiple scoped actions until the session ends.
 
 ## From a conversation to a Windows window
 
@@ -36,7 +36,7 @@ Setup reads the Windows application catalog and shows compatible packaged and de
 
 You can also try typing a short line into a blank Notepad document and asking ChatGPT to read it back from the new image. [See the verified Notepad result](docs/notepad-live.png) · [Validation and compatibility](docs/VALIDATION.md)
 
-The candidate also passed an attended third-party test with VLC. Regular ChatGPT opened an isolated VLC window, selected its playlist control, verified the empty playlist in a new capture, and released the session. [Acceptance results](docs/VALIDATION.md)
+Regular ChatGPT opened an isolated VLC window, selected its playlist control, verified the empty playlist in a new capture, and released the session in RC2 acceptance. [Acceptance results](docs/VALIDATION.md)
 
 ### Use Codex locally
 
@@ -44,7 +44,7 @@ Codex can use the same Windows application tools over local stdio. Regular ChatG
 
 ### Mobile and away-from-PC use
 
-Phone-initiated control and recurring trusted-app permissions are unverified. The candidate uses an attended Windows desktop, including for a browser located elsewhere. [Mobile and away-from-PC status](docs/CONNECT.md#mobile-and-away-from-pc-use)
+RC2 uses an attended Windows desktop, including for a browser located elsewhere. You can save an app's permission settings in Setup. Starting a new app session still requires the Windows prompt. [Mobile and away-from-PC status](docs/CONNECT.md#mobile-and-away-from-pc-use)
 
 ## Preview compatibility
 

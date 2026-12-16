@@ -4,7 +4,7 @@ The intended client is an ordinary ChatGPT conversation in a web browser. Custom
 
 ## Mobile and away-from-PC use
 
-Custom MCP connection setup is documented for ChatGPT web. Phone-originated operation and recurring trusted-app permissions remain unverified. The Windows approval in this candidate is required once per lease and covers multiple permitted tool calls. ChatGPT may independently ask for confirmation on a particular tool call. [ChatGPT custom MCP availability](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt)
+Custom MCP connection setup is documented for ChatGPT web. Phone-originated operation remains unverified and recurring trusted-app grants are deferred. The Windows approval in RC2 is required once per lease and covers multiple permitted tool calls. ChatGPT may independently ask for confirmation on a particular tool call. [ChatGPT custom MCP availability](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt)
 
 ## 1. Prepare an owner-only connection
 
