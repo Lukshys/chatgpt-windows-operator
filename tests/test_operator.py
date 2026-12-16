@@ -4,6 +4,7 @@ import asyncio
 import base64
 from io import BytesIO
 import json
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -18,7 +19,7 @@ from PIL import Image
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from native_backend import Windows
 from connect import clear_connection, load_connection, save_connection
-from catalog import app_fingerprint, app_ref, build_catalog, LEGACY_FAMILIES
+from catalog import app_fingerprint, app_ref, build_catalog, desktop_executable, LEGACY_FAMILIES
 from server import Sessions, application_operations
 from session import NativePolicy, NativeSession
 from settings import DEFAULT, authorised, identity_matches, load, save
@@ -127,6 +128,12 @@ class ControllerTests(unittest.TestCase):
         catalog = build_catalog(rows, [DEMO_ROW["family"]], resolve_desktop=lookup)
         self.assertEqual({row["Name"] for row in catalog.values()}, {"New desktop app", "New packaged app"})
         self.assertIn(app_ref("desktop", clean), catalog)
+
+    def test_shared_explorer_is_excluded_from_general_desktop_grants(self):
+        explorer = Path(os.environ["SystemRoot"]) / "explorer.exe"
+        self.assertIsNone(desktop_executable(str(explorer)))
+        rows = [{"Name": "File Explorer", "AppID": "Microsoft.Windows.Explorer", "Target": str(explorer)}]
+        self.assertEqual(build_catalog(rows, []), {})
 
     def test_desktop_approval_expires_when_binary_changes(self):
         with tempfile.TemporaryDirectory() as folder:

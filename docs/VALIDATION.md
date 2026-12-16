@@ -14,6 +14,8 @@ This is a developer preview for standard-user Windows 11 x64. The attended Paint
 | Windows takeover | Physical revocation and stale-ticket rejection were observed in an earlier native Windows run of the input backend. The candidate has automated regression coverage for cancellation, expiry and local revocation. |
 | Platform coverage | Windows 11 x64 is the initial target. Windows 10, ARM64, server desktops, elevated applications, phone-originated interaction and multi-user remote access are unverified. |
 
-Sixteen automated tests passed. The v0.1.0rc1 dependency audit found no known vulnerabilities at the time of testing. Both releases use the same dependency lock.
+Seventeen automated tests passed. The v0.1.0rc1 dependency audit found no known vulnerabilities at the time of testing. The candidate uses the same dependency lock.
 
 Catalog discovery establishes that a Windows entry exists. It does not establish that every version of an app can be launched, bound, captured and controlled. Spotify playback, Firefox and Steam navigation, and Blender control still need separate acceptance. One Blender build used a launcher with a separate console-subsystem executable, which is outside the direct GUI executable rules. A future compatibility change needs a way to bind the child GUI's exact identity without authorising consoles or inheriting the launcher's permission.
+
+File Explorer needs a separate folder permission. A local Windows probe found a native folder window and navigated it into a synthetic child folder while keeping the same window identity. Explorer capture, safe navigation from regular ChatGPT and approved document handoff still need acceptance. The candidate does not enable Explorer through the general catalog.

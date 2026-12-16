@@ -4,6 +4,8 @@
 
 [Download the Windows installer](https://github.com/Lukshys/chatgpt-windows-operator/releases) · [Connect ChatGPT](docs/CONNECT.md) · [Use Codex locally](docs/CODEX.md) · [Security](docs/SECURITY.md)
 
+> The GitHub download marked `v0.1.0rc1` uses the original Calculator and Notepad catalog. The searchable catalog below is in the `v0.1.0rc2` source candidate. A new installer will appear on the releases page once it passes release review.
+
 Windows Operator can find a supported installed application, open it, focus a window, read its interface, and interact with it using mouse and keyboard. A fresh window image lets ChatGPT check whether the action worked. You choose which apps are available and approve each session at the PC.
 
 ## From a conversation to a Windows window
@@ -45,6 +47,7 @@ Codex can use the same Windows application tools over local stdio. Regular ChatG
 | Registered packaged apps | Windows starts the exact package and app you approved. Paint and Notepad are examples. |
 | Desktop GUI apps | Setup discovers supported direct shortcuts. If an update changes the approved executable, review it again. |
 | Separate launchers and helpers | Each window needs a supported identity of its own. A launcher's permission never extends to its child processes. |
+| File Explorer | Planned as a separately approved folder session. Explorer remains disabled in the general app catalog because its process also hosts shared Windows shell surfaces. |
 
 Elevated or protected windows fall outside the supported scope. Rendering and focus behaviour vary across apps. Mobile and unattended use remain unverified. [Compatibility and limitations](docs/VALIDATION.md)
 
