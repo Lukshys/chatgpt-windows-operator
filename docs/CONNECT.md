@@ -2,6 +2,10 @@
 
 The intended client is an ordinary ChatGPT conversation in a web browser. Custom MCP availability depends on the account, workspace and role. Check the current [ChatGPT custom MCP documentation](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt). Windows stays unlocked with the owner present for application approvals.
 
+## Mobile and away-from-PC use
+
+Custom MCP connection setup is documented for ChatGPT web. Phone-originated operation and recurring trusted-app permissions remain unverified. The Windows approval in this candidate is required once per lease and covers multiple permitted tool calls. ChatGPT may independently ask for confirmation on a particular tool call. [ChatGPT custom MCP availability](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt)
+
 ## 1. Prepare an owner-only connection
 
 1. Open the [Platform Tunnels settings](https://platform.openai.com/settings/organization/tunnels) with the intended account. Use a private Secure MCP Tunnel explicitly associated with the ChatGPT workspace. The runtime key and ChatGPT operator need **Tunnels Read + Use**. Ask the workspace administrator if your account cannot create a private custom MCP connection. [Permission and association requirements](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels#permissions-and-access)

@@ -397,4 +397,5 @@ if __name__ == "__main__":
     if arguments.forget:
         clear_connection(arguments.root)
     else:
-        interface(arguments.root)
+        with exclusive(arguments.root / "setup.lock"):
+            interface(arguments.root)
