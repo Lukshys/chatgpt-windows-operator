@@ -1,0 +1,259 @@
+"""Win32 application-window adapter. No desktop or shell pointer surface."""
+
+import ctypes as c
+from ctypes import wintypes as w
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+from catalog import InstalledApplicationCatalog
+from win_primitives import INPUT_MARKER, app_identity_matches, image_identity, native, ordinary_user_process
+from window_core import Event, Input, Mouse, Rejected
+
+
+def send_input(messages):
+    items = (Input * len(messages))(*messages)
+    send = native(c.WinDLL("user32", use_last_error=True), "SendInput", w.UINT,
+                  w.UINT, c.POINTER(Input), c.c_int)
+    return send(len(items), items, c.sizeof(Input))
+
+
+class Windows(InstalledApplicationCatalog):
+    def __init__(self, interactive, policy, observer, emit):
+        super().__init__()
+        import win32gui
+        import win32process
+
+        self.gui, self.process = win32gui, win32process
+        self.policy, self.observer = policy, observer
+        self.interactive, self.emit = interactive, emit
+
+    def catalog(self):
+        return self.policy.catalog
+
+    def approved_process(self, pid, image, apps):
+        if not ordinary_user_process(pid, image[0]):
+            return False
+        for app, specification in apps.items():
+            if not app_identity_matches(specification, *image[:2]):
+                continue
+            if "family" not in specification:
+                return True
+            live = self.observer.packaged_process(pid)
+            if live and live[1] == image[2] and live[3] == app.casefold():
+                return True
+        return False
+
+    def window_label(self, target):
+        image, pid = (target[6], target[5]) if len(target) == 7 else (target[4], target[1])
+        for key, specification in self.policy.apps.items():
+            if self.approved_process(pid, image, {key: specification}):
+                return self.policy.names[key]
+        raise Rejected("window_identity_changed")
+
+
+    def launch(self, aumid, spec):
+        if "path" in spec:
+            if not app_identity_matches(spec, spec["path"], ""):
+                raise Rejected("launch_image_changed")
+            argv = [spec["path"]]
+        else:
+            raise Rejected("packaged_activation_required")
+        return subprocess.Popen(argv, shell=False, cwd=self.system, stdin=subprocess.DEVNULL,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    def launch_packaged(self, aumid, spec):
+        from packaged_app_launch import activate
+
+        if not aumid.casefold().startswith(spec["family"].casefold() + "!"):
+            raise Rejected("launch_app_identity_mismatch")
+        try:
+            return activate(aumid)
+        except OSError as exc:
+            # A failed result is not permission to try a second activation.
+            raise Rejected("packaged_activation_unverified") from exc
+
+    def identity(self, hwnd, apps):
+        g = self.gui
+        if (not g.IsWindow(hwnd) or not g.IsWindowVisible(hwnd)
+                or g.GetAncestor(hwnd, 2) != hwnd):
+            return None
+        cloaked = w.DWORD()
+        dwm = native(c.WinDLL("dwmapi"), "DwmGetWindowAttribute", w.LONG,
+                     w.HWND, w.DWORD, w.LPVOID, w.DWORD)
+        if dwm(hwnd, 14, c.byref(cloaked), c.sizeof(cloaked)) != 0 or cloaked.value:
+            return None
+        thread, pid = self.process.GetWindowThreadProcessId(hwnd)
+        image = image_identity(pid)
+        if not image:
+            return None
+        window_class = g.GetClassName(hwnd)
+        # An app's owned popup or dialog is a separate surface. The owner can
+        # dismiss it locally before beginning another window interaction.
+        if window_class == "#32770" or g.GetWindow(hwnd, 4):  # GW_OWNER
+            return None
+        framed = (window_class == "ApplicationFrameWindow" and
+                  os.path.normcase(image[0]) == os.path.normcase(str(self.system / "ApplicationFrameHost.exe")))
+        if not apps or not ordinary_user_process(pid, image[0]):
+            return None
+        if not framed and self.approved_process(pid, image, apps):
+            return hwnd, pid, thread, window_class, image
+        if not framed:
+            return None
+        guests = set()
+
+        def inspect(child, _):
+            if g.IsWindowVisible(child):
+                _, guest_pid = self.process.GetWindowThreadProcessId(child)
+                if guest_pid != pid:
+                    guests.add(guest_pid)
+
+        g.EnumChildWindows(hwnd, inspect, None)
+        if len(guests) != 1:
+            return None
+        guest_pid = guests.pop()
+        guest = image_identity(guest_pid)
+        if guest and guest[1] and self.approved_process(guest_pid, guest, apps):
+            return hwnd, pid, thread, window_class, image, guest_pid, guest
+        return None
+
+    def windows(self, apps):
+        result = {}
+
+        def inspect(hwnd, _):
+            if len(result) < 40:
+                identity = self.identity(hwnd, apps)
+                if identity:
+                    result[f"{hwnd}:{identity[1]}"] = identity
+
+        self.gui.EnumWindows(inspect, None)
+        return result
+
+    def bounds(self, hwnd):
+        g = self.gui
+        _, _, width, height = g.GetClientRect(hwnd)
+        x, y = g.ClientToScreen(hwnd, (0, 0))
+        return x, y, width, height
+
+    def point(self, hwnd, point):
+        g = self.gui
+        from win32api import GetCursorPos, GetSystemMetrics
+        from pywintypes import error
+        try:
+            hit = g.WindowFromPoint(point)
+            if not hit or g.GetAncestor(hit, 2) != hwnd:
+                raise Rejected("pointer_hit_test_failed")
+            left, top, width, height = (GetSystemMetrics(i) for i in (76, 77, 78, 79))
+            x, y = point[0] - left, point[1] - top
+            if not (0 <= x < width <= 65536 and 0 <= y < height <= 65536):
+                raise Rejected("pointer_outside_desktop")
+            move = Input(0, Event(mouse=Mouse((x * 65536 + width - 1) // width,
+                                               (y * 65536 + height - 1) // height,
+                                               0, 0xc001, 0, INPUT_MARKER)))
+            if self.emit([move]) != 1:
+                raise Rejected("pointer_input_rejected")
+            hit = g.WindowFromPoint(point)
+            if hit and GetCursorPos() == point and g.GetAncestor(hit, 2) == hwnd:
+                return
+        except error:
+            pass
+        raise Rejected("pointer_hit_test_failed")
+
+    def foreground(self, hwnd):
+        return self.gui.GetForegroundWindow() == hwnd
+
+    def thread_info(self):
+        class ThreadInfo(c.Structure):
+            _fields_ = [("size", w.DWORD), ("flags", w.DWORD), ("active", w.HWND),
+                        ("focus", w.HWND), ("capture", w.HWND), ("menu", w.HWND),
+                        ("movesize", w.HWND), ("caret", w.HWND), ("rect", w.RECT)]
+
+        info = ThreadInfo()
+        info.size = c.sizeof(info)
+        query = native(c.WinDLL("user32"), "GetGUIThreadInfo", w.BOOL,
+                       w.DWORD, c.POINTER(ThreadInfo))
+        if not query(0, c.byref(info)):
+            raise Rejected("window_focus_unavailable")
+        return info
+
+    def focused(self, hwnd):
+        info = self.thread_info()
+        return (not info.flags & 0x1e and info.active == hwnd and bool(info.focus)
+                and self.gui.GetAncestor(info.focus, 2) == hwnd)
+
+    def pointer_ready(self, hwnd):
+        info = self.thread_info()
+        return (info.active == hwnd and not info.flags & 0x1e
+                and (not info.capture or self.gui.GetAncestor(info.capture, 2) == hwnd))
+
+    @staticmethod
+    def require_released_inputs():
+        query = native(c.WinDLL("user32"), "GetAsyncKeyState", c.c_short, c.c_int)
+        if any(query(vk) & 0x8000 for vk in (1, 2, 4, 16, 17, 18, 91, 92)):
+            raise Rejected("desktop_input_already_held")
+
+    def focus(self, hwnd):
+        from pywintypes import error
+        if self.foreground(hwnd):
+            return True
+        try:
+            self.gui.SetForegroundWindow(hwnd)
+        except error:
+            pass
+        return self.foreground(hwnd)
+
+    def restore_minimized(self, hwnd):
+        if self.gui.IsIconic(hwnd):
+            restore = native(c.WinDLL("user32"), "ShowWindowAsync", w.BOOL, w.HWND, c.c_int)
+            return bool(restore(hwnd, 9))
+        return False
+
+    def activation_point(self, hwnd):
+        """Find an exposed title bar point. Client controls are never eligible."""
+        left, top, right, bottom = self.gui.GetWindowRect(hwnd)
+        user = c.WinDLL("user32", use_last_error=True)
+        get_dpi = native(user, "GetDpiForWindow", w.UINT, w.HWND)
+        scale = max(96, get_dpi(hwnd))
+        for y_offset in (14, 24, 34, 44):
+            y = top + y_offset * scale // 96
+            if y >= bottom:
+                break
+            for fraction in (2, 1, 3):
+                point = left + (right - left) * fraction // 4, y
+                if self.title_bar_at(hwnd, point):
+                    return point
+        return None
+
+    def title_bar_at(self, hwnd, point):
+        if self.gui.WindowFromPoint(point) != hwnd or not all(-32768 <= v <= 32767 for v in point):
+            return False
+        info = self.thread_info()
+        if info.capture or info.flags & 0x1e:
+            return False
+        x, y = point
+        packed_point = ((y & 0xffff) << 16) | (x & 0xffff)
+        result = c.c_size_t()
+        query = native(c.WinDLL("user32", use_last_error=True), "SendMessageTimeoutW", w.LPARAM,
+                       w.HWND, w.UINT, w.WPARAM, w.LPARAM, w.UINT, w.UINT, c.POINTER(c.c_size_t))
+        # WM_NCHITTEST, SMTO_ABORTIFHUNG | SMTO_ERRORONEXIT, HTCAPTION.
+        return (bool(query(hwnd, 0x84, 0, packed_point, 0x22, 50, c.byref(result)))
+                and result.value == 2)
+
+    def capture(self, hwnd):
+        # PrintWindow can block inside an unresponsive app. Bound it in a child
+        # so a stop request can finish even if the application hangs.
+        self.interactive()
+        _, pid = self.process.GetWindowThreadProcessId(hwnd)
+        command = [sys.executable, '-E', '-s', '-B', str(Path(__file__).with_name('capture_worker.py')), str(hwnd), str(pid)]
+        try:
+            result = subprocess.run(command, capture_output=True, stdin=subprocess.DEVNULL,
+                                    creationflags=subprocess.CREATE_NO_WINDOW, timeout=5, check=True)
+            header, data = result.stdout.split(b"\n", 1)
+            width, height = map(int, header.split())
+            if (not 0 < len(data) <= 2 * 1024 * 1024 or not data.startswith(b"\x89PNG\r\n\x1a\n")
+                    or not 0 < width <= 2560 or not 0 < height <= 1440):
+                raise ValueError("unexpected screenshot")
+        except (OSError, ValueError, subprocess.SubprocessError) as exc:
+            raise Rejected("window_capture_unavailable") from exc
+        return data, width, height

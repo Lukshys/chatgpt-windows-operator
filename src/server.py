@@ -1,0 +1,251 @@
+"""Typed MCP tools for explicitly authorised Windows applications."""
+
+import os
+
+if __name__ == "__main__":
+    system_env = {"SYSTEMROOT", "WINDIR", "SYSTEMDRIVE", "COMSPEC", "PATHEXT", "PATH", "TEMP", "TMP",
+                  "USERPROFILE", "APPDATA", "LOCALAPPDATA", "PROCESSOR_ARCHITECTURE"}
+    for name in tuple(os.environ):
+        if name.upper() not in system_env:
+            del os.environ[name]
+
+import argparse
+import json
+from pathlib import Path
+from secrets import token_hex
+import subprocess
+import tempfile
+import threading
+import time
+from typing import Annotated, Literal
+
+import anyio
+from mcp.server.fastmcp import FastMCP
+from mcp.types import ImageContent, TextContent, ToolAnnotations
+from pydantic import Field
+
+from catalog import InstalledApplicationCatalog
+from session import NativeSession, PROFILES, public_reason
+from settings import app_root, exclusive, load
+from window_core import Rejected
+
+
+Ticket = Annotated[str, Field(min_length=43, max_length=43, description="Current local approval ticket from acquire. Return it only to this Operator instance.")]
+Window = Annotated[str, Field(pattern=r"^[0-9]{1,12}:[0-9]{1,12}$", description="Window ID returned by launch_app or list_windows for this lease.")]
+Frame = Annotated[str, Field(pattern=r"^[0-9a-f]{32}$", description="Fresh screenshot frame from capture_window or bind_window. Recapture on expiry.")]
+Coordinate = Annotated[int, Field(ge=0, lt=8192)]
+App = Literal["calculator", "notepad"]
+
+
+class Sessions:
+    def __init__(self, settings, workspace, *, create=NativeSession, catalog=None):
+        self.settings = settings
+        self.workspace = workspace
+        self.create = create
+        self.catalog = catalog or InstalledApplicationCatalog().catalog
+        self.lock = threading.RLock()
+        self.native = None
+        self.pending = False
+        self.generation = 0
+        self.retry_after = 0
+
+    def settings_match(self, settings):
+        try:
+            return load(self.settings) == settings
+        except (OSError, ValueError):
+            return False
+
+    def discovery(self):
+        configured = load(self.settings)["apps"]
+        found = {record["AppID"].split("!", 1)[0].casefold() for record in self.catalog().values()}
+        return {"apps": [{"app": key, "name": label, "installed": family.casefold() in found,
+                          "enabled_locally": key in configured} for key, (label, family) in PROFILES.items()]}
+
+    def acquire(self, app):
+        with self.lock:
+            if self.pending or (self.native and self.native.status()["active"]):
+                raise Rejected("application_session_busy")
+            if time.monotonic() < self.retry_after:
+                raise Rejected("wait_before_requesting_consent_again")
+            settings = load(self.settings)
+            if app not in settings["apps"]:
+                raise Rejected("application_disabled_in_local_settings")
+            self.pending = True
+            generation = self.generation
+
+        def revoked():
+            return self.generation != generation or not self.settings_match(settings)
+
+        native = None
+        try:
+            folder = self.workspace / token_hex(16)
+            folder.mkdir()
+            native = self.create([app], folder, scopes=settings["apps"][app],
+                                 duration=settings["lease_seconds"], revoked=revoked)
+            with self.lock:
+                if revoked():
+                    raise Rejected("local_application_permission_revoked")
+                self.native = native
+            ticket = native.acquire()
+            return {"ticket": ticket, "app": app, "lease_seconds": settings["lease_seconds"]}
+        except BaseException:
+            if native is not None:
+                native.stop()
+            with self.lock:
+                self.retry_after = time.monotonic() + 8
+            raise
+        finally:
+            with self.lock:
+                self.pending = False
+
+    def get(self):
+        with self.lock:
+            if self.native is None:
+                raise Rejected("native_session_denied")
+            return self.native
+
+    def operate(self, ticket, operation, **arguments):
+        return self.get().operate(ticket, {"operation": operation, **arguments})
+
+    def launch(self, ticket):
+        native = self.get()
+        discovered = native.operate(ticket, {"operation": "discover"})["apps"]
+        if len(discovered) != 1:
+            raise Rejected("approved_application_identity_unavailable_or_ambiguous")
+        return native.operate(ticket, {"operation": "launch", "app_id": discovered[0]["app_id"]})
+
+    def release(self, ticket):
+        self.get().release(ticket)
+        return {"active": False}
+
+    def request_stop(self):
+        with self.lock:
+            self.generation += 1
+            native = self.native
+            if native:
+                native.request_stop()
+            return native
+
+    def stop(self):
+        native = self.request_stop()
+        if native:
+            native.stop()
+        return {"active": False}
+
+    def status(self):
+        with self.lock:
+            return {"active": bool(self.native and self.native.status()["active"]),
+                    "awaiting_local_consent": self.pending, "transport": "stdio"}
+
+
+def render(response):
+    result = dict(response)
+    png = result.pop("png_base64", None)
+    content = [TextContent(type="text", text=json.dumps({"status": "ok", **result}))]
+    if png is not None:
+        content.append(ImageContent(type="image", mimeType="image/png", data=png))
+    return content
+
+
+def application_operations(session):
+    mcp = FastMCP("Windows Operator")
+    observe = ToolAnnotations(readOnlyHint=True, openWorldHint=False)
+    mutate = ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False)
+
+    async def call(function, *args, **kwargs):
+        try:
+            def worker():
+                return function(*args, **kwargs)
+            return render(await anyio.to_thread.run_sync(worker, abandon_on_cancel=True))
+        except anyio.get_cancelled_exc_class():
+            session.request_stop()
+            raise
+        except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
+            reason = public_reason(error)
+            recovery = ({"next": "Call capture_window again and choose a point from the current PNG."}
+                        if reason in {"fresh_window_frame_required", "window_geometry_changed"} else {})
+            return [TextContent(type="text", text=json.dumps({"status": "denied", "reason": reason, **recovery}))]
+
+    @mcp.tool(structured_output=False, annotations=observe)
+    async def discover_apps() -> list[TextContent | ImageContent]:
+        """Check which supported Windows apps are installed and enabled locally. Does not open any app."""
+        return await call(session.discovery)
+
+    @mcp.tool(structured_output=False, annotations=mutate)
+    async def acquire(app: App) -> list[TextContent | ImageContent]:
+        """Ask the person at Windows for one visible app-specific approval. Do not retry a declined or pending prompt."""
+        return await call(session.acquire, app)
+
+    @mcp.tool(structured_output=False, annotations=mutate)
+    async def launch_app(ticket: Ticket) -> list[TextContent | ImageContent]:
+        """Launch the approved app once or find an existing window. If it is starting, list windows instead of relaunching."""
+        return await call(session.launch, ticket)
+
+    @mcp.tool(structured_output=False, annotations=observe)
+    async def list_windows(ticket: Ticket) -> list[TextContent | ImageContent]:
+        """List only windows of the one approved application. No personal titles are returned."""
+        return await call(session.operate, ticket, "windows")
+
+    @mcp.tool(structured_output=False, annotations=mutate)
+    async def bind_window(ticket: Ticket, window_id: Window, capture: bool = True) -> list[TextContent | ImageContent]:
+        """Select and focus a listed app window. Select a different listed window to switch. Optionally capture it."""
+        return await call(session.operate, ticket, "bind_capture" if capture else "bind", window_id=window_id)
+
+    @mcp.tool(structured_output=False, annotations=observe)
+    async def capture_window(ticket: Ticket, window_id: Window) -> list[TextContent | ImageContent]:
+        """Capture a bound app window as PNG with a one-use frame. Compare this image after input to verify the effect."""
+        return await call(session.operate, ticket, "capture", window_id=window_id)
+
+    @mcp.tool(structured_output=False, annotations=mutate)
+    async def mouse(ticket: Ticket, frame: Frame, x: Coordinate, y: Coordinate,
+                    action: Literal["click", "move", "scroll"] = "click",
+                    amount: Annotated[int, Field(ge=-6, le=6)] = 1) -> list[TextContent | ImageContent]:
+        """Use full PNG pixel coordinates and its fresh frame. Capture again before a second mouse action."""
+        position = {"frame": frame, "x": x, "y": y}
+        if action == "scroll":
+            position["amount"] = amount
+        return await call(session.operate, ticket, action, **position)
+
+    @mcp.tool(structured_output=False, annotations=mutate)
+    async def type_text(ticket: Ticket, text: Annotated[str, Field(min_length=1, max_length=512)]) -> list[TextContent | ImageContent]:
+        """Type printable text in the currently bound and focused app. Capture afterward to check what appeared."""
+        return await call(session.operate, ticket, "type", text=text)
+
+    @mcp.tool(structured_output=False, annotations=mutate)
+    async def press_key(ticket: Ticket, key: Annotated[str, Field(min_length=1, max_length=12)]) -> list[TextContent | ImageContent]:
+        """Press one supported key or chord in the focused app, such as ENTER, ESC, TAB, BACKSPACE, CTRL+A or CTRL+F."""
+        return await call(session.operate, ticket, "keys", keys=key.strip().upper())
+
+    @mcp.tool(structured_output=False, annotations=mutate)
+    async def release(ticket: Ticket) -> list[TextContent | ImageContent]:
+        """End the approval identified by this Operator's ticket and clear all frames. The app stays open."""
+        return await call(session.release, ticket)
+
+    @mcp.tool(structured_output=False, annotations=mutate)
+    async def stop() -> list[TextContent | ImageContent]:
+        """Immediately revoke pending or active permission for this local instance. A new approval is needed to continue."""
+        session.request_stop()
+        return await call(session.stop)
+
+    @mcp.tool(structured_output=False, annotations=observe)
+    def status() -> list[TextContent | ImageContent]:
+        """Check this MCP instance and whether Windows consent is active or pending."""
+        return render(session.status())
+
+    return mcp
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--settings", type=Path, default=app_root() / "settings.json")
+    args = parser.parse_args()
+    with exclusive(args.settings.parent / "server.lock"), tempfile.TemporaryDirectory(prefix="window-operator-") as workspace:
+        session = Sessions(args.settings, Path(workspace))
+        try:
+            application_operations(session).run(transport="stdio")
+        finally:
+            session.stop()
+
+
+if __name__ == "__main__":
+    main()

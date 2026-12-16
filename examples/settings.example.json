@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "lease_seconds": 180,
+  "apps": {
+    "calculator": {
+      "vision": true,
+      "pointer": true,
+      "keyboard": true
+    }
+  }
+}
