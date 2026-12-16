@@ -14,11 +14,11 @@ from native_backend import Windows, send_input
 from ownership import CleanupEvidence, WindowsOwnership
 from settings import identity_matches
 from win_primitives import native, physical_pixels
-from window_core import OPERATIONS, Rejected, WindowTask
+from window_core import KEYS, OPERATIONS, POINTER, Rejected, WindowTask
 
 
-SAFE_KEYS = {"ENTER", "ESC", "TAB", "BACKSPACE", "DELETE", "UP", "DOWN", "LEFT", "RIGHT", "HOME", "END",
-             "PAGEUP", "PAGEDOWN", "SPACE", "CTRL+A", "CTRL+F", "SHIFT+TAB"}
+SAFE_KEYS = KEYS.keys() | {"CTRL+A", "CTRL+C", "CTRL+F", "CTRL+S", "CTRL+V", "CTRL+TAB", "CTRL+SHIFT+TAB",
+                          "CTRL+HOME", "CTRL+END", "SHIFT+TAB"}
 LEASE_SECONDS = 180
 
 
@@ -99,7 +99,7 @@ class NativeSession:
         if scopes["vision"]:
             operations.add("capture")
         if scopes["pointer"] and scopes["vision"]:
-            operations.update({"move", "click", "scroll"})
+            operations.update(POINTER)
         if scopes["keyboard"]:
             operations.update({"type", "keys"})
         if app_fingerprint(row) != scopes["identity"]:

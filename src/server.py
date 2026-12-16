@@ -22,7 +22,7 @@ from typing import Annotated, Literal
 import anyio
 from mcp.server.fastmcp import FastMCP
 from mcp.types import ImageContent, TextContent, ToolAnnotations
-from pydantic import Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from catalog import InstalledApplicationCatalog
 from control_state import ControlState
@@ -36,6 +36,15 @@ Window = Annotated[str, Field(pattern=r"^[0-9]{1,12}:[0-9]{1,12}$", description=
 Frame = Annotated[str, Field(pattern=r"^[0-9a-f]{32}$", description="Fresh screenshot frame from capture_window or bind_window. Recapture on expiry.")]
 Coordinate = Annotated[int, Field(ge=0, lt=8192)]
 App = Annotated[str, Field(pattern=r"^[0-9a-f]{32}$", description="App reference from discover_apps for an individually authorised app.")]
+
+
+class CaptureRegion(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    x: Annotated[int, Field(ge=0, lt=2560)]
+    y: Annotated[int, Field(ge=0, lt=1440)]
+    width: Annotated[int, Field(gt=0, le=2560)]
+    height: Annotated[int, Field(gt=0, le=1440)]
 
 
 class Sessions:
@@ -239,19 +248,27 @@ def application_operations(session, *, verifier=None, port=8000):
         return await call(session.operate, ticket, "bind_capture" if capture else "bind", window_id=window_id)
 
     @mcp.tool(structured_output=False, annotations=observe)
-    async def capture_window(ticket: Ticket, window_id: Window) -> list[TextContent | ImageContent]:
-        """Capture a bound app window as PNG with a one-use frame. Compare this image after input to verify the effect."""
-        return await call(session.operate, ticket, "capture", window_id=window_id)
+    async def capture_window(ticket: Ticket, window_id: Window, region: CaptureRegion | None = None) -> list[TextContent | ImageContent]:
+        """Capture the bound window or a rectangular region in full-window PNG pixels, with a one-use frame."""
+        arguments = {"region": region.model_dump()} if region is not None else {}
+        return await call(session.operate, ticket, "capture", window_id=window_id, **arguments)
 
     @mcp.tool(structured_output=False, annotations=mutate)
     async def mouse(ticket: Ticket, frame: Frame, x: Coordinate, y: Coordinate,
-                    action: Literal["click", "move", "scroll"] = "click",
+                    action: Literal["click", "right_click", "double_click", "move", "scroll"] = "click",
                     amount: Annotated[int, Field(ge=-6, le=6)] = 1) -> list[TextContent | ImageContent]:
-        """Use full PNG pixel coordinates and its fresh frame. Capture again before a second mouse action."""
-        position = {"frame": frame, "x": x, "y": y}
+        """Use a fresh frame and full-window PNG pixels. Add the region's x and y offsets when using a cropped PNG."""
+        position = {"frame": frame, "x": x, "y": y, "coordinate_space": "full_window_png"}
         if action == "scroll":
             position["amount"] = amount
         return await call(session.operate, ticket, action, **position)
+
+    @mcp.tool(structured_output=False, annotations=mutate)
+    async def drag(ticket: Ticket, frame: Frame, x: Coordinate, y: Coordinate,
+                   end_x: Coordinate, end_y: Coordinate) -> list[TextContent | ImageContent]:
+        """Drag between two visible points in the same bound app. Use full-window PNG pixels from one fresh frame."""
+        return await call(session.operate, ticket, "drag", frame=frame, x=x, y=y, end_x=end_x, end_y=end_y,
+                          coordinate_space="full_window_png")
 
     @mcp.tool(structured_output=False, annotations=mutate)
     async def type_text(ticket: Ticket, text: Annotated[str, Field(min_length=1, max_length=512)]) -> list[TextContent | ImageContent]:
@@ -259,8 +276,8 @@ def application_operations(session, *, verifier=None, port=8000):
         return await call(session.operate, ticket, "type", text=text)
 
     @mcp.tool(structured_output=False, annotations=mutate)
-    async def press_key(ticket: Ticket, key: Annotated[str, Field(min_length=1, max_length=12)]) -> list[TextContent | ImageContent]:
-        """Press one supported key or chord in the focused app, such as ENTER, ESC, TAB, BACKSPACE, CTRL+A or CTRL+F."""
+    async def press_key(ticket: Ticket, key: Annotated[str, Field(min_length=1, max_length=14)]) -> list[TextContent | ImageContent]:
+        """Press one app-scoped key or shortcut, such as ENTER, ESC, TAB, CTRL+A, CTRL+C, CTRL+V, CTRL+F or CTRL+S."""
         return await call(session.operate, ticket, "keys", keys=key.strip().upper())
 
     @mcp.tool(structured_output=False, annotations=mutate)

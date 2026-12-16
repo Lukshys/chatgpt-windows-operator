@@ -32,7 +32,7 @@ from catalog import app_fingerprint, app_ref, build_catalog, desktop_executable,
 from server import Sessions, application_operations
 from session import NativePolicy, NativeSession
 from settings import DEFAULT, authorised, identity_matches, load, save
-from window_core import Rejected, WindowTask, valid_request
+from window_core import POINTER, Rejected, WindowTask, crop_capture, valid_request
 
 
 TICKET = "A" * 43
@@ -81,9 +81,13 @@ class MockNative:
             self.frame = True
             with Image.new("RGB", (20, 20), self.color) as image, BytesIO() as data:
                 image.save(data, format="PNG")
-                return {"frame": FRAME, "window_id": request["window_id"],
-                        "png_base64": base64.b64encode(data.getvalue()).decode()}
-        if op == "click":
+                png = data.getvalue()
+            region = request.get("region")
+            if region:
+                png = crop_capture(png, 20, 20, region)
+            return {"frame": FRAME, "window_id": request["window_id"], "region": region,
+                    "png_base64": base64.b64encode(png).decode()}
+        if op in POINTER:
             if not self.frame or request["frame"] != FRAME:
                 raise Rejected("fresh_window_frame_required")
             self.color = (7, 0, 0)
@@ -313,8 +317,65 @@ class ControllerTests(unittest.TestCase):
             native.checkpoint()
         native.verify_desktop.assert_not_called()
 
+    def test_restored_pointer_variants_honor_region_and_release_drag_on_cancel(self):
+        backend = Mock()
+        backend.bounds.return_value = (100, 200, 20, 20)
+        events = []
+
+        def emit(messages):
+            events.extend(message.event.mouse.flags for message in messages)
+            return len(messages)
+
+        task = WindowTask(backend, Mock(), dpi=Mock(), emit=emit)
+        region = {"x": 5, "y": 4, "width": 10, "height": 12}
+        frame = (FRAME, (), backend.bounds.return_value, 20, 20, 0, region)
+        arguments = {"x": 5, "y": 4, "coordinate_space": "full_window_png"}
+        task.pointer("right_click", arguments, 7, frame, lambda: None)
+        self.assertEqual(events, [8, 16])
+        backend.point.assert_called_with(7, (105, 204))
+        events.clear()
+        task.pointer("double_click", arguments, 7, frame, lambda: None)
+        self.assertEqual(events, [2, 4, 2, 4])
+        events.clear()
+        with self.assertRaisesRegex(Rejected, "pointer_outside_capture_region"):
+            task.pointer("drag", {**arguments, "end_x": 15, "end_y": 7}, 7, frame, lambda: None)
+        self.assertEqual(events, [])
+
+        def revoke_mid_drag():
+            if events == [2]:
+                raise Rejected("native_session_stopped_or_expired")
+
+        with self.assertRaisesRegex(Rejected, "native_session_stopped_or_expired"):
+            task.pointer("drag", {**arguments, "end_x": 12, "end_y": 7}, 7, frame, revoke_mid_drag)
+        self.assertEqual(events, [2, 4])
+
 
 class ProtocolTests(unittest.IsolatedAsyncioTestCase):
+    async def test_regional_capture_pointer_variants_and_scoped_chords_reach_controller(self):
+        with tempfile.TemporaryDirectory() as folder:
+            gate = model(Path(folder))
+            mcp = application_operations(gate)
+            ticket = gate.acquire(DEMO_REF)["ticket"]
+            region = {"x": 5, "y": 4, "width": 10, "height": 12}
+            for action in ("right_click", "double_click", "drag"):
+                window = {"ticket": ticket, "window_id": WINDOW, "region": region}
+                capture = await mcp.call_tool("capture_window", window)
+                receipt = json.loads(capture[0].text)
+                self.assertEqual(receipt["region"], region)
+                with Image.open(BytesIO(base64.b64decode(capture[1].data))) as image:
+                    self.assertEqual(image.size, (10, 12))
+                point = {"ticket": ticket, "frame": receipt["frame"], "x": 8, "y": 8}
+                if action == "drag":
+                    await mcp.call_tool("drag", {**point, "end_x": 12, "end_y": 12})
+                else:
+                    await mcp.call_tool("mouse", {**point, "action": action})
+                self.assertEqual(gate.native.calls[-1]["operation"], action)
+                self.assertEqual(gate.native.calls[-1]["coordinate_space"], "full_window_png")
+            for chord in ("CTRL+C", "CTRL+V", "CTRL+S", "CTRL+TAB", "CTRL+SHIFT+TAB"):
+                response = await mcp.call_tool("press_key", {"ticket": ticket, "key": chord})
+                self.assertEqual(json.loads(response[0].text)["status"], "ok")
+                self.assertEqual(gate.native.calls[-1]["keys"], chord)
+
     async def test_emergency_stop_persists_across_real_worker_restart(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
