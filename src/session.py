@@ -108,6 +108,7 @@ class NativeSession:
         labels = ["start and focus"]
         labels.extend(label for name, label in (("vision", "window vision"), ("pointer", "mouse"),
                                                 ("keyboard", "keyboard")) if scopes[name])
+        self.verify_desktop()
         approve_on_desktop(row["Name"], row.get("path", row["AppID"]), labels, duration)
         if app_fingerprint(row) != scopes["identity"]:
             raise Rejected("approved_application_identity_changed")
@@ -135,6 +136,9 @@ class NativeSession:
     def verify_desktop(self):
         if self.revoked() or not identity_matches(self.approved_row, self.approved_scopes):
             raise Rejected("local_application_permission_revoked")
+        self.verify_interactive_desktop()
+
+    def verify_interactive_desktop(self):
         try:
             if self.observer.desktop() == self.epoch:
                 return
@@ -153,7 +157,7 @@ class NativeSession:
         # Fresh position events, button presses and keys must pass the live guard.
         if all((message.kind == 0 and message.event.mouse.flags in {4, 16}) or
                (message.kind == 1 and message.event.keyboard.flags & 2) for message in events):
-            self.verify_desktop()
+            self.verify_interactive_desktop()
         else:
             self.checkpoint()
         return send_input(events)
@@ -216,8 +220,10 @@ class NativeSession:
             if self.timer:
                 self.timer.cancel()
                 self.timer = None
-            self.task.clear()
-            self.exclusive.close()
+            try:
+                self.task.clear()
+            finally:
+                self.exclusive.close()
 
     def release(self, ticket):
         with self.lock:
@@ -226,7 +232,8 @@ class NativeSession:
             self.stop()
 
     def status(self):
-        return {"active": self.active and not self.stopped.is_set(), "requires_local_confirmation": True,
+        return {"active": self.active and not self.stopped.is_set() and not self.revoked(),
+                "requires_local_confirmation": True,
                 "mode": "owner-approved local desktop"}
 
 

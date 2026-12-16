@@ -18,13 +18,14 @@ import venv
 
 BUNDLE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BUNDLE / "src"))
+from control_state import ControlState, DATABASE_FILES
 from settings import app_root, exclusive, load, save
 
 
 MARKER = "Lukshys.WindowsOperator/1\n"
 ID = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+(?:rc[0-9]+)?-[0-9a-f]{12}$")
 OWNED = {".operator-installed", "versions", "current.json", "settings.json", "launch.py", "Settings.cmd",
-         "setup.lock", "server.lock", "tunnel.lock"}
+         "setup.lock", "server.lock", "tunnel.lock", *DATABASE_FILES}
 
 
 def is_reparse(path):
@@ -127,10 +128,16 @@ def rollback(root):
         mutexes(stack, root)
         current = pointers(root)
         candidate = current["previous"]
-        if not candidate or not (root / "versions" / candidate / "environment" / "Scripts" / "python.exe").is_file():
+        if not candidate:
             raise RuntimeError("There is no verified previous installation to restore.")
+        previous = root / "versions" / candidate
+        if not (previous / "environment" / "Scripts" / "python.exe").is_file():
+            raise RuntimeError("There is no verified previous installation to restore.")
+        if ((root / DATABASE_FILES[0]).exists() and not (previous / "src" / "control_state.py").is_file()
+                and ControlState(root).read()[1]):
+            raise RuntimeError("Restore control in local Settings before rolling back to a version without emergency stop.")
         settings_path = root / "settings.json"
-        if settings_path.exists() and (root / "versions" / candidate / "VERSION").read_text().strip() == "0.1.0rc1":
+        if settings_path.exists() and (previous / "VERSION").read_text().strip() == "0.1.0rc1":
             settings = load(settings_path)
             if settings["version"] != 1:
                 # The old runtime cannot interpret catalog-bound identities.
@@ -156,7 +163,8 @@ def uninstall(root, *, keep_settings):
         for name in ("current.json", "launch.py", "Settings.cmd"):
             (root / name).unlink(missing_ok=True)
         if not keep_settings:
-            (root / "settings.json").unlink(missing_ok=True)
+            for name in ("settings.json", *DATABASE_FILES):
+                (root / name).unlink(missing_ok=True)
     if not keep_settings:
         for name in ("setup.lock", "server.lock", "tunnel.lock", ".operator-installed"):
             (root / name).unlink(missing_ok=True)

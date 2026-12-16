@@ -10,4 +10,6 @@ Some Start entries point to an intermediary launcher. When Setup finds a compati
 
 **Update or repair.** Close Settings to stop its private connection. Close any local Codex process that still owns the MCP worker. Extract a verified bundle and run **Install, update, or repair**. Setup creates a new isolated version, verifies its packages and runs discovery before changing the selected version. Restart the client to reload the tools. Use **Roll back** to switch to the previous verified slot if needed.
 
+**Emergency stop.** Select **Emergency stop** in Settings or call `stop` from the connected client. The stop remains in effect across worker restarts and repairs. To resume, select **Restore control** in local Windows Settings and start a new app session. Setup blocks rollback to an older version without emergency stop while the latch is set.
+
 **Uninstall.** Close Settings and any local client using Operator. Run `Install.cmd` from the extracted bundle and choose **Uninstall**. Choose whether to retain app settings and saved connection. Remove the specifically named plugin or Codex MCP entry after testing. Other client entries and applications are preserved by the installer. Setup refuses linked or unfamiliar product locations.

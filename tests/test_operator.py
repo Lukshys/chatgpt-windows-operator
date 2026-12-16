@@ -2,16 +2,23 @@
 
 import asyncio
 import base64
+from contextlib import closing
 from io import BytesIO
 import json
 import os
 from pathlib import Path
+import sqlite3
 import sys
 import tempfile
 import threading
+import time
+from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
+from cryptography.hazmat.primitives.asymmetric import rsa
+from httpx import ASGITransport, AsyncClient
+import jwt
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 from PIL import Image
@@ -19,6 +26,8 @@ from PIL import Image
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from native_backend import Windows
 from connect import clear_connection, load_connection, save_connection
+from control_state import ControlState
+from owner_auth import OwnerTokenVerifier, SCOPE as OWNER_SCOPE
 from catalog import app_fingerprint, app_ref, build_catalog, desktop_executable, LEGACY_FAMILIES
 from server import Sessions, application_operations
 from session import NativePolicy, NativeSession
@@ -256,12 +265,44 @@ class ControllerTests(unittest.TestCase):
             worker.start()
             try:
                 self.assertTrue(pending.wait(3))
-                gate.stop()
+                # Settings and the worker have separate connections to this database.
+                control = ControlState(gate.settings.parent)
+                control.stop(source="setup")
+                self.assertTrue(control.reset(control.read()[0]))
             finally:
                 resume.set()
                 worker.join(5)
             self.assertEqual(result, ["local_application_permission_revoked"])
             self.assertFalse(gate.status()["active"])
+
+    def test_external_stop_followed_by_reset_never_restores_old_ticket(self):
+        with tempfile.TemporaryDirectory() as folder:
+            gate = model(Path(folder))
+            ticket = gate.acquire(DEMO_REF)["ticket"]
+            control = ControlState(gate.settings.parent)
+            control.stop(source="setup")
+            previous_stop, _ = control.read()
+            control.stop(source="mcp")
+            self.assertFalse(control.reset(previous_stop))
+            self.assertTrue(control.reset(control.read()[0]))
+            with self.assertRaisesRegex(Rejected, "native_session_denied"):
+                gate.operate(ticket, "windows")
+            self.assertEqual(gate.native.calls, [])
+            with closing(sqlite3.connect(control.path)) as db:
+                self.assertEqual(db.execute("SELECT source, stopped FROM control_events ORDER BY revision").fetchall(),
+                                 [("setup", 1), ("mcp", 1), ("setup", 0)])
+
+    def test_failed_emergency_stop_storage_still_revokes_current_worker(self):
+        with tempfile.TemporaryDirectory() as folder:
+            gate = model(Path(folder))
+            ticket = gate.acquire(DEMO_REF)["ticket"]
+            with patch.object(gate.control, "stop", side_effect=RuntimeError):
+                with self.assertRaisesRegex(Rejected, "emergency_stop_persistence_unavailable"):
+                    gate.emergency_stop()
+            with self.assertRaisesRegex(Rejected, "emergency_stopped"):
+                gate.acquire(DEMO_REF)
+            with self.assertRaisesRegex(Rejected, "native_session_denied"):
+                gate.operate(ticket, "windows")
 
     def test_expired_lease_never_reaches_native_guard(self):
         native = NativeSession.__new__(NativeSession)
@@ -274,6 +315,30 @@ class ControllerTests(unittest.TestCase):
 
 
 class ProtocolTests(unittest.IsolatedAsyncioTestCase):
+    async def test_emergency_stop_persists_across_real_worker_restart(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            server = Path(__file__).resolve().parents[1] / "src" / "server.py"
+            command = StdioServerParameters(command=sys.executable,
+                                            args=["-E", "-s", "-B", str(server), "--settings",
+                                                  str(root / "settings.json")])
+            async with asyncio.timeout(30), stdio_client(command) as streams, ClientSession(*streams) as client:
+                await client.initialize()
+                self.assertFalse(content(await client.call_tool("status", {}))["emergency_stopped"])
+                self.assertTrue(content(await client.call_tool("stop", {}))["emergency_stopped"])
+            async with asyncio.timeout(30), stdio_client(command) as streams, ClientSession(*streams) as client:
+                await client.initialize()
+                self.assertTrue(content(await client.call_tool("status", {}))["emergency_stopped"])
+                self.assertEqual(content(await client.call_tool("acquire", {"app": DEMO_REF}))["reason"],
+                                 "emergency_stopped")
+                tools = {tool.name for tool in (await client.list_tools()).tools}
+                self.assertNotIn("reset", tools)
+                control = ControlState(root)
+                self.assertTrue(control.reset(control.read()[0]))
+                self.assertFalse(content(await client.call_tool("status", {}))["emergency_stopped"])
+                self.assertEqual(content(await client.call_tool("acquire", {"app": DEMO_REF}))["reason"],
+                                 "application_disabled_in_local_settings")
+
     async def test_ordinary_multicall_mcp_with_stale_frame_and_image_verification(self):
         command = StdioServerParameters(command=sys.executable, args=["-E", "-s", "-B", __file__, "--fixture"])
         async with asyncio.timeout(30), stdio_client(command) as stream, ClientSession(*stream) as client:
@@ -320,6 +385,54 @@ class ProtocolTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(asyncio.CancelledError):
             await pending
         self.assertTrue(stopped.is_set())
+
+
+class HttpOwnerTests(unittest.IsolatedAsyncioTestCase):
+    async def test_http_tools_require_the_enrolled_oauth_owner_and_current_enrolment(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            profile = root / "owner.json"
+            issuer, resource = "https://identity.example/", "https://operator.example/mcp"
+            profile.write_text(json.dumps({"issuer": issuer, "resource": resource,
+                                           "subject": "owner-fixture", "client_id": "connector-fixture",
+                                           "jwks_url": issuer + "jwks"}), encoding="utf-8")
+            key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+            verifier = OwnerTokenVerifier(profile, get_key=lambda _: SimpleNamespace(key=key.public_key()))
+            now = int(time.time())
+            valid = {"iss": issuer, "aud": resource, "sub": "owner-fixture", "client_id": "connector-fixture",
+                     "jti": "token-fixture", "scope": OWNER_SCOPE, "iat": now - 5, "exp": now + 120}
+            request = {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}
+            accept = {"Accept": "application/json, text/event-stream"}
+
+            def token(claims, *, kind="at+jwt", signing_key=key):
+                return jwt.encode(claims, signing_key, algorithm="RS256", headers={"kid": "fixture", "typ": kind})
+
+            async def invoke(http, credential):
+                return await http.post("/mcp", json=request, headers={**accept, "Authorization": "Bearer " + credential})
+
+            self.assertIsNotNone(await verifier.verify_token(token(valid)))
+            app = application_operations(model(root), verifier=verifier).streamable_http_app()
+            async with app.router.lifespan_context(app), AsyncClient(
+                    transport=ASGITransport(app), base_url="http://127.0.0.1:8000") as http:
+                anonymous = await http.post("/mcp", json=request, headers=accept)
+                self.assertEqual(anonymous.status_code, 401)
+                metadata = await http.get("/.well-known/oauth-protected-resource/mcp")
+                self.assertEqual(metadata.status_code, 200)
+                self.assertEqual(metadata.json()["resource"], resource)
+                self.assertEqual(metadata.json()["authorization_servers"], [issuer])
+                for changes in ({"sub": "different-owner"}, {"client_id": "different-connector"},
+                                {"iss": "https://other.example/"}, {"aud": "https://other.example/mcp"},
+                                {"scope": "unrelated"}, {"exp": now - 1}, {"exp": now + 901}):
+                    with self.subTest(field=next(iter(changes))):
+                        self.assertEqual((await invoke(http, token({**valid, **changes}))).status_code, 401)
+                self.assertEqual((await invoke(http, token(valid, kind="JWT"))).status_code, 401)
+                other_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+                self.assertEqual((await invoke(http, token(valid, signing_key=other_key))).status_code, 401)
+                permitted = await invoke(http, token(valid))
+                self.assertEqual(permitted.status_code, 200, permitted.text)
+                self.assertIn("acquire", {entry["name"] for entry in permitted.json()["result"]["tools"]})
+                profile.unlink()
+                self.assertEqual((await invoke(http, token(valid))).status_code, 401)
 
 
 if __name__ == "__main__":

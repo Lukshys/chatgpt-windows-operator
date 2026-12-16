@@ -25,6 +25,7 @@ from mcp.types import ImageContent, TextContent, ToolAnnotations
 from pydantic import Field
 
 from catalog import InstalledApplicationCatalog
+from control_state import ControlState
 from session import NativeSession, public_reason
 from settings import app_root, authorised, exclusive, identity_matches, load
 from window_core import Rejected
@@ -38,10 +39,13 @@ App = Annotated[str, Field(pattern=r"^[0-9a-f]{32}$", description="App reference
 
 
 class Sessions:
-    def __init__(self, settings, workspace, *, create=NativeSession, catalog=None):
+    def __init__(self, settings, workspace, *, create=NativeSession, catalog=None, connection_current=None):
         self.settings = settings
         self.workspace = workspace
+        self.control = ControlState(settings.parent)
+        self.control_failed = False
         self.create = create
+        self.connection_current = connection_current
         self.catalog = catalog or InstalledApplicationCatalog().catalog
         self.lock = threading.RLock()
         self.native = None
@@ -65,6 +69,9 @@ class Sessions:
 
     def acquire(self, app):
         with self.lock:
+            revision, stopped = self.control.read()
+            if self.control_failed or stopped:
+                raise Rejected("emergency_stopped")
             if self.pending or (self.native and self.native.status()["active"]):
                 raise Rejected("application_session_busy")
             if time.monotonic() < self.retry_after:
@@ -76,7 +83,14 @@ class Sessions:
             generation = self.generation
 
         def revoked():
-            return self.generation != generation or not self.settings_match(settings)
+            if self.control_failed or self.generation != generation:
+                return True
+            if self.connection_current is not None and not self.connection_current():
+                return True
+            try:
+                return self.control.read() != (revision, False) or not self.settings_match(settings)
+            except RuntimeError:
+                return True
 
         native = None
         try:
@@ -143,9 +157,27 @@ class Sessions:
             native.stop()
         return {"active": False}
 
+    def emergency_stop(self):
+        native = None
+        try:
+            with self.lock:
+                native = self.request_stop()
+                try:
+                    self.control.stop(source="mcp")
+                except RuntimeError:
+                    self.control_failed = True
+                    raise Rejected("emergency_stop_persistence_unavailable") from None
+        finally:
+            if native:
+                native.stop()
+        return {"active": False, "emergency_stopped": True}
+
     def status(self):
         with self.lock:
-            return {"active": bool(self.native and self.native.status()["active"]),
+            _, stopped = self.control.read()
+            stopped = stopped or self.control_failed
+            return {"active": bool(not stopped and self.native and self.native.status()["active"]),
+                    "emergency_stopped": stopped,
                     "awaiting_local_consent": self.pending, "transport": "stdio"}
 
 
@@ -158,8 +190,12 @@ def render(response):
     return content
 
 
-def application_operations(session):
-    mcp = FastMCP("Windows Operator")
+def application_operations(session, *, verifier=None, port=8000):
+    if verifier is None:
+        mcp = FastMCP("Windows Operator")
+    else:
+        mcp = FastMCP("Windows Operator", host="127.0.0.1", port=port, stateless_http=True, json_response=True,
+                      max_request_body_size=65536, auth=verifier.auth_settings(), token_verifier=verifier)
     observe = ToolAnnotations(readOnlyHint=True, openWorldHint=False)
     mutate = ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False)
 
@@ -234,14 +270,13 @@ def application_operations(session):
 
     @mcp.tool(structured_output=False, annotations=mutate)
     async def stop() -> list[TextContent | ImageContent]:
-        """Immediately revoke pending or active permission for this local instance. A new approval is needed to continue."""
-        session.request_stop()
-        return await call(session.stop)
+        """Latch emergency stop and revoke pending and active permission. Only local Windows Settings can restore control."""
+        return await call(session.emergency_stop)
 
     @mcp.tool(structured_output=False, annotations=observe)
-    def status() -> list[TextContent | ImageContent]:
-        """Check this MCP instance and whether Windows consent is active or pending."""
-        return render(session.status())
+    async def status() -> list[TextContent | ImageContent]:
+        """Check this worker's emergency stop latch and whether Windows consent is active or pending."""
+        return await call(session.status)
 
     return mcp
 
@@ -249,11 +284,27 @@ def application_operations(session):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--settings", type=Path, default=app_root() / "settings.json")
+    parser.add_argument("--owner-auth", type=Path, help="Local enrolment file for owner-authenticated loopback HTTP MCP.")
+    parser.add_argument("--port", type=int, default=8000, help="Loopback port for HTTP MCP.")
     args = parser.parse_args()
+    verifier = None
+    if args.owner_auth:
+        from owner_auth import OwnerTokenVerifier
+
+        if not 1024 <= args.port <= 65535:
+            parser.error("Choose a loopback port between 1024 and 65535.")
+        verifier = OwnerTokenVerifier(args.owner_auth)
     with exclusive(args.settings.parent / "server.lock"), tempfile.TemporaryDirectory(prefix="window-operator-") as workspace:
-        session = Sessions(args.settings, Path(workspace))
+        session = Sessions(args.settings, Path(workspace), connection_current=verifier.current if verifier else None)
         try:
-            application_operations(session).run(transport="stdio")
+            mcp = application_operations(session, verifier=verifier, port=args.port)
+            if verifier is None:
+                mcp.run(transport="stdio")
+            else:
+                import uvicorn
+
+                uvicorn.run(mcp.streamable_http_app(), host="127.0.0.1", port=args.port,
+                            proxy_headers=False, access_log=False)
         finally:
             session.stop()
 

@@ -22,6 +22,7 @@ import win32cred
 import win32job
 
 from catalog import InstalledApplicationCatalog, app_fingerprint
+from control_state import ControlState
 from settings import SCOPES, app_root, authorised, exclusive, identity_matches, load, save
 
 
@@ -276,9 +277,10 @@ def app_permissions(ui, panel, settings_path, discover):
 
 
 def interface(root, discover=None):
+    control = ControlState(root)
     ui = tk.Tk()
     ui.title("Windows Operator Setup")
-    ui.minsize(640, 690)
+    ui.minsize(640, 730)
     panel = ttk.Frame(ui, padding=16)
     panel.pack(fill="both", expand=True)
     settings_path = root / "settings.json"
@@ -342,9 +344,51 @@ def interface(root, discover=None):
     actions.pack(fill="x", pady=5)
     ttk.Button(actions, text="Get official client", command=lambda: webbrowser.open(RELEASE)).pack(side="left")
     ttk.Button(actions, text="Start private connection", command=start).pack(side="left", padx=4)
-    ttk.Button(actions, text="Stop", command=stopped.set).pack(side="left")
+    ttk.Button(actions, text="Disconnect", command=stopped.set).pack(side="left")
     ttk.Button(actions, text="ChatGPT Plugins", command=lambda: webbrowser.open("https://chatgpt.com/plugins")).pack(side="right")
     ttk.Label(panel, textvariable=label, wraplength=490).pack(anchor="w")
+
+    control_status = tk.StringVar()
+    displayed_revision = None
+
+    def emergency_stop():
+        try:
+            control.stop(source="setup")
+        except RuntimeError:
+            stopped.set()
+            messagebox.showerror("Emergency stop", "The private connection is closing. "
+                                 "The emergency stop could not be saved.", parent=ui)
+        refresh_control()
+
+    def restore_control():
+        revision = displayed_revision
+        if revision is None or not messagebox.askyesno(
+                "Restore control", "Allow new application sessions again?", parent=ui):
+            return
+        try:
+            if not control.reset(revision):
+                messagebox.showinfo("Emergency stop", "The stop state changed. Review it before restoring control.", parent=ui)
+        except RuntimeError:
+            messagebox.showerror("Emergency stop", "Control could not be restored.", parent=ui)
+        refresh_control()
+
+    safety = ttk.Frame(panel)
+    safety.pack(fill="x", pady=(6, 0))
+    ttk.Button(safety, text="Emergency stop", command=emergency_stop).pack(side="left")
+    restore = ttk.Button(safety, text="Restore control", command=restore_control)
+    restore.pack(side="left", padx=4)
+    ttk.Label(safety, textvariable=control_status).pack(side="left")
+
+    def refresh_control():
+        nonlocal displayed_revision
+        try:
+            revision, latched = control.read()
+            displayed_revision = revision if latched else None
+            control_status.set("Control stopped." if latched else "Emergency stop clear.")
+        except RuntimeError:
+            displayed_revision = None
+            control_status.set("Emergency stop state unavailable.")
+        restore.configure(state="normal" if displayed_revision is not None else "disabled")
 
     ttk.Separator(panel).pack(fill="x", pady=10)
     ttk.Label(panel, text="Local application permissions", font=("Segoe UI", 12, "bold")).pack(anchor="w")
@@ -382,6 +426,7 @@ def interface(root, discover=None):
 
     def refresh():
         label.set(status[0])
+        refresh_control()
         ui.after(400, refresh)
 
     ui.protocol("WM_DELETE_WINDOW", close)
