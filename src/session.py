@@ -9,15 +9,14 @@ import threading
 import time
 
 from activity import Activity
-from catalog import InstalledApplicationCatalog
+from catalog import app_fingerprint
 from native_backend import Windows, send_input
 from ownership import CleanupEvidence, WindowsOwnership
+from settings import identity_matches
 from win_primitives import native, physical_pixels
 from window_core import OPERATIONS, Rejected, WindowTask
 
 
-PROFILES = {"calculator": ("Calculator", "Microsoft.WindowsCalculator_8wekyb3d8bbwe"),
-            "notepad": ("Notepad", "Microsoft.WindowsNotepad_8wekyb3d8bbwe")}
 SAFE_KEYS = {"ENTER", "ESC", "TAB", "BACKSPACE", "DELETE", "UP", "DOWN", "LEFT", "RIGHT", "HOME", "END",
              "PAGEUP", "PAGEDOWN", "SPACE", "CTRL+A", "CTRL+F", "SHIFT+TAB"}
 LEASE_SECONDS = 180
@@ -37,24 +36,15 @@ def ordinary_operator_token():
 
 
 class NativePolicy:
-    def __init__(self, selected, catalog, operations=OPERATIONS - {"inspect"}):
-        self.apps, self.names, self.catalog = {}, {}, {}
+    def __init__(self, selected, row, fingerprint, operations=OPERATIONS - {"inspect"}):
         self.expires = 0.0
         self.operations = operations
-        if not selected or set(selected) - set(PROFILES):
-            raise Rejected("application_profile_required")
-        for profile in selected:
-            label, family = PROFILES[profile]
-            matches = [(ref, row) for ref, row in catalog.items()
-                       if row["AppID"].split("!", 1)[0].casefold() == family.casefold()
-                       and "!" in row["AppID"]]
-            if len(matches) != 1:
-                raise Rejected("approved_application_identity_unavailable_or_ambiguous")
-            ref, row = matches[0]
-            app = row["AppID"]
-            self.apps[app] = {"family": family}
-            self.names[app] = label
-            self.catalog[ref] = {"Name": label, "AppID": app}
+        app = row["AppID"]
+        label = row["Name"]
+        identity = {"family": row["family"]} if "family" in row else {"path": row["path"], "sha256": fingerprint}
+        self.apps = {app: identity}
+        self.names = {app: label}
+        self.catalog = {selected: {"Name": label, "AppID": app}}
 
     def get(self, grant_id, mode):
         if grant_id != "local-application-session" or mode != "together" or time.time() >= self.expires:
@@ -66,11 +56,11 @@ class NativePolicy:
         self.get(grant_id, mode)
 
 
-def approve_on_desktop(names, scopes, duration):
-    target = ", ".join(sorted(names))
+def approve_on_desktop(target, identity, scopes, duration):
     user32 = c.WinDLL("user32", use_last_error=True)
     dialog = native(user32, "MessageBoxW", c.c_int, w.HWND, w.LPCWSTR, w.LPCWSTR, w.UINT)
     message = (f"Allow one application session for {target} for up to {duration} seconds?\n\n"
+               f"Installed identity: {identity}\n\n"
                f"Permitted: {', '.join(scopes)}.\n\n"
                "Window images go to the connected client when vision is enabled. Stay at this desktop. "
                "Press a physical key, click, or move the mouse deliberately to take over. Choose Cancel to decline.")
@@ -98,12 +88,13 @@ class ExclusiveSession:
 
 
 class NativeSession:
-    def __init__(self, selected, workspace, *, scopes, duration, revoked):
+    def __init__(self, selected, row, workspace, *, scopes, duration, revoked):
         if not ordinary_operator_token():
             raise Rejected("standard_interactive_windows_token_required")
         self.observer = WindowsOwnership()
         self.epoch = self.observer.desktop()
         self.revoked = revoked
+        self.approved_row, self.approved_scopes = row, scopes
         operations = {"discover", "launch", "windows", "bind", "focus", "switch"}
         if scopes["vision"]:
             operations.add("capture")
@@ -111,11 +102,15 @@ class NativeSession:
             operations.update({"move", "click", "scroll"})
         if scopes["keyboard"]:
             operations.update({"type", "keys"})
-        self.policy = NativePolicy(selected, InstalledApplicationCatalog().catalog(), operations)
+        if app_fingerprint(row) != scopes["identity"]:
+            raise Rejected("approved_application_identity_changed")
+        self.policy = NativePolicy(selected, row, scopes["identity"], operations)
         labels = ["start and focus"]
         labels.extend(label for name, label in (("vision", "window vision"), ("pointer", "mouse"),
                                                 ("keyboard", "keyboard")) if scopes[name])
-        approve_on_desktop(self.policy.names.values(), labels, duration)
+        approve_on_desktop(row["Name"], row.get("path", row["AppID"]), labels, duration)
+        if app_fingerprint(row) != scopes["identity"]:
+            raise Rejected("approved_application_identity_changed")
         self.verify_desktop()
         self.exclusive = ExclusiveSession()
         try:
@@ -138,7 +133,7 @@ class NativeSession:
             raise
 
     def verify_desktop(self):
-        if self.revoked():
+        if self.revoked() or not identity_matches(self.approved_row, self.approved_scopes):
             raise Rejected("local_application_permission_revoked")
         try:
             if self.observer.desktop() == self.epoch:

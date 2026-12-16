@@ -5,6 +5,7 @@ from hashlib import file_digest, sha256
 import json
 import os
 from pathlib import Path
+from queue import Empty, SimpleQueue
 import re
 import subprocess
 import sys
@@ -20,7 +21,8 @@ import win32api
 import win32cred
 import win32job
 
-from settings import APP_NAMES, SCOPES, app_root, exclusive, load, save
+from catalog import InstalledApplicationCatalog, app_fingerprint
+from settings import SCOPES, app_root, authorised, exclusive, identity_matches, load, save
 
 
 RELEASE = "https://github.com/openai/tunnel-client/releases/tag/v0.0.21"
@@ -129,14 +131,157 @@ def run_tunnel(root, connection, stopped, status):
         status[0] = "Connection unavailable. Verify the official client, private tunnel, key and workspace."
 
 
-def interface(root):
+def app_permissions(ui, panel, settings_path, discover):
+    listing = ttk.Frame(panel)
+    listing.pack(fill="both", expand=True)
+    controls = ttk.Frame(listing)
+    controls.pack(fill="x", pady=(0, 4))
+    search = tk.StringVar()
+    ttk.Label(controls, text="Search installed apps").pack(side="left")
+    ttk.Entry(controls, textvariable=search).pack(side="left", padx=5, fill="x", expand=True)
+    grid = ttk.Frame(listing)
+    grid.pack(fill="both", expand=True)
+    tree = ttk.Treeview(grid, columns=("type", "permission"), show="tree headings", height=6, selectmode="browse")
+    tree.heading("#0", text="Application")
+    tree.heading("type", text="Type")
+    tree.heading("permission", text="Local permission")
+    tree.column("#0", width=260)
+    tree.column("type", width=100, stretch=False)
+    tree.column("permission", width=130, stretch=False)
+    tree.pack(side="left", fill="both", expand=True)
+    scroll = ttk.Scrollbar(grid, orient="vertical", command=tree.yview)
+    scroll.pack(side="right", fill="y")
+    tree.configure(yscrollcommand=scroll.set)
+    state = tk.StringVar(value="Looking for installed applications…")
+    identity_label = tk.StringVar(value="Select an app to review its permissions.")
+    ttk.Label(listing, textvariable=state).pack(anchor="w", pady=(3, 0))
+    ttk.Label(listing, textvariable=identity_label, wraplength=620).pack(anchor="w")
+
+    flags = {scope: tk.BooleanVar() for scope in SCOPES}
+    enabled = tk.BooleanVar()
+    options = ttk.Frame(listing)
+    options.pack(fill="x", pady=5)
+    local_checks = [ttk.Checkbutton(options, text="Allow selected app", variable=enabled)]
+    for name in SCOPES:
+        local_checks.append(ttk.Checkbutton(options, text={"pointer": "Mouse"}.get(name, name.title()), variable=flags[name]))
+    for check in local_checks:
+        check.pack(side="left")
+
+    catalog, grants = {}, {}
+    changes = SimpleQueue()
+    loading = False
+
+    def choice():
+        selection = tree.selection()
+        return selection[0] if selection else None
+
+    def selected(_event=None):
+        ref = choice()
+        row, grant = catalog.get(ref), grants.get(ref)
+        for button in local_checks:
+            button.configure(state="normal" if row and not loading else "disabled")
+        allow.configure(state="normal" if ref and not loading else "disabled")
+        current = bool(grant and row and identity_matches(row, grant))
+        enabled.set(current)
+        for key in SCOPES:
+            flags[key].set(bool(grant and grant[key]))
+        if row:
+            identity_label.set(row.get("path", row["AppID"]))
+        else:
+            identity_label.set("You can remove this unavailable approval." if ref else "Select an app to review its permissions.")
+
+    def render(*_args):
+        previous = choice()
+        for entry in tree.get_children():
+            tree.delete(entry)
+        phrase = search.get().strip().casefold()
+        for ref in sorted(catalog.keys() | grants.keys(), key=lambda item: catalog.get(item, {}).get("Name", "Unavailable").casefold()):
+            row, grant = catalog.get(ref), grants.get(ref)
+            label = row["Name"] if row else "Unavailable app · " + ref[:8]
+            if phrase and phrase not in label.casefold():
+                continue
+            kind = ("Packaged" if "family" in row else "Desktop") if row else "Unavailable"
+            permission = "Off" if not grant else "Allowed" if identity_matches(row, grant) else "Review again"
+            tree.insert("", "end", iid=ref, text=label, values=(kind, permission))
+        if previous and tree.exists(previous):
+            tree.selection_set(previous)
+        selected()
+
+    def refresh():
+        nonlocal loading
+        if loading:
+            return
+        loading = True
+        state.set("Looking for installed applications…")
+        selected()
+
+        def scan():
+            try:
+                rows = discover()
+                changes.put((rows, authorised(load(settings_path), rows)))
+            except (OSError, ValueError, subprocess.SubprocessError):
+                changes.put(None)
+
+        threading.Thread(target=scan, daemon=True).start()
+
+    def poll():
+        nonlocal catalog, grants, loading
+        try:
+            result = changes.get_nowait()
+        except Empty:
+            pass
+        else:
+            loading = False
+            if result is None:
+                state.set("Windows could not refresh the application catalog. Try again.")
+            else:
+                catalog, grants = result
+                state.set(f"{len(catalog)} compatible applications found. Refresh after installing an app.")
+            render()
+        ui.after(100, poll)
+
+    def save_selected():
+        nonlocal grants
+        ref = choice()
+        row = catalog.get(ref)
+        if not ref or loading:
+            return
+        try:
+            settings = load(settings_path)
+            updated = authorised(settings, catalog)
+            if row and enabled.get():
+                chosen = {scope: value.get() for scope, value in flags.items()}
+                if chosen["pointer"] and not chosen["vision"]:
+                    messagebox.showinfo("Permissions", "Mouse interaction requires window vision.", parent=ui)
+                    return
+                updated[ref] = {**chosen, "identity": app_fingerprint(row)}
+            else:
+                updated.pop(ref, None)
+            save(settings_path, {**settings, "version": 2, "apps": updated})
+            grants = updated
+        except (OSError, ValueError):
+            messagebox.showerror("Permissions", "The app or settings changed. Refresh and try again.", parent=ui)
+            return
+        render()
+        state.set("Permissions saved. Active sessions are revoked when permissions change.")
+
+    allow = ttk.Button(options, text="Save app permissions", command=save_selected)
+    allow.pack(side="left", padx=6)
+    ttk.Button(controls, text="Refresh installed apps", command=refresh).pack(side="right")
+    search.trace_add("write", render)
+    tree.bind("<<TreeviewSelect>>", selected)
+    selected()
+    refresh()
+    ui.after(100, poll)
+
+
+def interface(root, discover=None):
     ui = tk.Tk()
     ui.title("Windows Operator Setup")
-    ui.minsize(540, 530)
+    ui.minsize(640, 690)
     panel = ttk.Frame(ui, padding=16)
     panel.pack(fill="both", expand=True)
     settings_path = root / "settings.json"
-    settings = load(settings_path)
     stopped = threading.Event()
     worker = None
     status = ["Private connection off."]
@@ -203,31 +348,9 @@ def interface(root):
 
     ttk.Separator(panel).pack(fill="x", pady=10)
     ttk.Label(panel, text="Local application permissions", font=("Segoe UI", 12, "bold")).pack(anchor="w")
-    permissions = {}
-    for app, app_name in APP_NAMES.items():
-        row = ttk.Frame(panel)
-        row.pack(fill="x")
-        enabled = tk.BooleanVar(value=app in settings["apps"])
-        ttk.Checkbutton(row, text=app_name, variable=enabled, width=12).pack(side="left")
-        flags = {}
-        for scope in SCOPES:
-            flag = tk.BooleanVar(value=settings["apps"].get(app, {}).get(scope, True))
-            ttk.Checkbutton(row, text=scope.title(), variable=flag).pack(side="left")
-            flags[scope] = flag
-        permissions[app] = enabled, flags
-
-    def save_permissions():
-        selected = {app: {scope: flag.get() for scope, flag in flags.items()}
-                    for app, (enabled, flags) in permissions.items() if enabled.get()}
-        if any(flags["pointer"] and not flags["vision"] for flags in selected.values()):
-            messagebox.showinfo("Permissions", "Mouse interaction uses window vision for safe pixel targeting.", parent=ui)
-            return False
-        save(settings_path, {**settings, "apps": selected})
-        return True
+    app_permissions(ui, panel, settings_path, discover or InstalledApplicationCatalog().catalog)
 
     def check(calculator=False):
-        if calculator and not save_permissions():
-            return
         if worker and worker.is_alive():
             messagebox.showinfo("Local diagnostics", "Stop the private connection before running a local test.", parent=ui)
             return
@@ -237,7 +360,6 @@ def interface(root):
 
     lower = ttk.Frame(panel)
     lower.pack(fill="x", pady=8)
-    ttk.Button(lower, text="Save permissions", command=save_permissions).pack(side="left")
     ttk.Button(lower, text="Check MCP", command=check).pack(side="left", padx=4)
     ttk.Button(lower, text="Test Calculator", command=lambda: check(True)).pack(side="left")
     ttk.Label(panel, text="Codex uses the local stdio entry. See the separate Codex guide for setup.", wraplength=490).pack(anchor="w")

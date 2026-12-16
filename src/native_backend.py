@@ -1,6 +1,7 @@
 """Win32 application-window adapter. No desktop or shell pointer surface."""
 
 import ctypes as c
+from contextlib import closing
 from ctypes import wintypes as w
 import os
 from pathlib import Path
@@ -39,7 +40,7 @@ class Windows(InstalledApplicationCatalog):
             if not app_identity_matches(specification, *image[:2]):
                 continue
             if "family" not in specification:
-                return True
+                return not image[1]
             live = self.observer.packaged_process(pid)
             if live and live[1] == image[2] and live[3] == app.casefold():
                 return True
@@ -54,14 +55,20 @@ class Windows(InstalledApplicationCatalog):
 
 
     def launch(self, aumid, spec):
-        if "path" in spec:
-            if not app_identity_matches(spec, spec["path"], ""):
-                raise Rejected("launch_image_changed")
-            argv = [spec["path"]]
-        else:
+        import win32con
+        import win32file
+
+        if "path" not in spec:
             raise Rejected("packaged_activation_required")
-        return subprocess.Popen(argv, shell=False, cwd=self.system, stdin=subprocess.DEVNULL,
-                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        path = spec["path"]
+        # Hold a read-only, non-delete share while validating and creating the process.
+        with closing(win32file.CreateFile(path, win32con.GENERIC_READ, win32con.FILE_SHARE_READ,
+                                         None, win32con.OPEN_EXISTING, 0, None)):
+            if not app_identity_matches(spec, path, ""):
+                raise Rejected("launch_image_changed")
+            self.interactive()
+            return subprocess.Popen([path], executable=path, shell=False, cwd=self.system, stdin=subprocess.DEVNULL,
+                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
     def launch_packaged(self, aumid, spec):
         from packaged_app_launch import activate

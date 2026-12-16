@@ -16,7 +16,7 @@ The intended client is an ordinary ChatGPT conversation in a web browser. Custom
 
 ## 3. Test a normal multi-step workflow
 
-1. Enable Notepad in Windows Setup. For this test, start with no open or previously saved Notepad tabs. Ask ChatGPT to call `discover_apps`, then `acquire` with Notepad. Approve the local prompt if it shows the expected app and permission scopes.
+1. In Windows Setup, select and authorise a compatible installed app. This example uses Notepad with a new blank document and no other open tabs. Ask ChatGPT to call `discover_apps`, then use the app reference it returns with `acquire`. Approve the local prompt if it shows the expected app, installed identity and permission scopes. Refresh a cached ChatGPT plugin tool list after upgrading from an older version.
 2. Have ChatGPT call `launch_app`. If required, use `list_windows` until the verified Notepad window appears. Use `bind_window` on that ID. Check that the Notepad document is blank in the returned window PNG.
 3. Ask ChatGPT to use `type_text` to enter `Windows Operator verification 2468`. Follow with a fresh `capture_window` and verify the exact phrase in the displayed image.
 4. Finish with `release`, then use `status` to check that the lease is inactive. `stop` is available to revoke access immediately. ChatGPT may ask for per-action confirmations. Check the app, action and destination before proceeding. Close the synthetic document without saving it.

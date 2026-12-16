@@ -1,43 +1,55 @@
-# Windows Operator
+# ChatGPT Windows Operator
 
-Give ChatGPT eyes and hands on your Windows PC. Windows Operator connects a regular ChatGPT web conversation to Windows applications you approve. It can launch a supported app, focus a window, capture its interface, use mouse and keyboard input, and capture the result for verification.
+**Give regular ChatGPT eyes and hands on the Windows applications you approve.**
 
-**Regular ChatGPT** is the main experience and uses a private, owner-managed MCP connection. **Codex** can use the same tools through a local stdio server on the Windows PC. The preview starts with the Microsoft Store versions of **Calculator** and **Notepad**.
+[Download the Windows installer](https://github.com/Lukshys/chatgpt-windows-operator/releases) · [Connect ChatGPT](docs/CONNECT.md) · [Use Codex locally](docs/CODEX.md) · [Security](docs/SECURITY.md)
 
-## Install
+Windows Operator can find a supported installed application, open it, focus a window, read its interface, and interact with it using mouse and keyboard. A fresh window image lets ChatGPT check whether the action worked. You choose which apps are available and approve each session at the PC.
 
-Use Windows 11 x64 build 26100 or later, 64-bit Python 3.15 with Tk, and a standard user session. Download the installer ZIP and checksum from [GitHub Releases](https://github.com/Lukshys/windows-operator/releases), verify the ZIP with `Get-FileHash -Algorithm SHA256`, extract it, and run **Install.cmd**. Setup installs the exact verified Python wheels in a per-user environment. It opens a setup window where you can choose apps and permissions.
+## From a conversation to a Windows window
 
-![Windows Operator Setup with blank connection fields and app permissions](docs/setup-preview.png)
+```mermaid
+flowchart LR
+    Chat[Regular ChatGPT] --> Tunnel[Private Secure MCP Tunnel]
+    Tunnel --> Operator[Windows Operator]
+    Owner[Local app approval and stop] --> Operator
+    Operator --> App[Authorised app window]
+    App -->|Fresh window image| Operator
+```
 
-**Try Calculator first.** Enable Calculator, Window vision, Pointer and Keyboard in Setup, save permissions, and click **Test Calculator**. Approve the visible Windows application prompt. Verify `56` in Calculator after the diagnostic. For a normal connected test, use the steps in the [regular ChatGPT guide](docs/CONNECT.md).
+Setup reads the Windows application catalog and shows compatible packaged and desktop applications. Search for the app you want, pick its **Vision**, **Mouse** and **Keyboard** permissions, and save. Use **Refresh installed apps** after installing new software. ChatGPT sees the apps you authorised locally. [Permission model](docs/SECURITY.md)
 
-## Connect regular ChatGPT
+## Get started
 
-Use ChatGPT web with access to custom MCP plugins, your own OpenAI Secure MCP Tunnel, and the official Windows tunnel client. The setup window lets you start the private connection when you are at the PC. Follow the [regular ChatGPT guide](docs/CONNECT.md) for authentication, workspace eligibility, discovery and the first controlled task.
+1. Use Windows 11 x64 build 26100 or later and 64-bit Python 3.15 with Tk. Download the ZIP, verify it with `Get-FileHash -Algorithm SHA256`, extract it, and run **Install.cmd** as your normal Windows user. [Release downloads](https://github.com/Lukshys/chatgpt-windows-operator/releases)
+2. In Setup, select an installed app and save its permissions. For a first run, use a blank document or another window containing test data. [Install, update and uninstall](docs/INSTALL.md)
+3. Set up your own private Secure MCP Tunnel and add the private connection in regular ChatGPT web. Availability depends on your account and workspace. [ChatGPT connection guide](docs/CONNECT.md)
+4. Ask ChatGPT to use Windows Operator, review the local approval prompt, then check the captured result. Physical keyboard or mouse activity, the `stop` tool, and ending the connection can revoke the session. [Troubleshooting](docs/CONNECT.md#troubleshoot)
 
-> Discover and open Notepad. Verify the new document is blank, type `Windows Operator verification 2468`, capture the window again, and release the session. Report the line after reading it from the image.
+![Windows Operator Setup with a searchable application catalog and separate permissions](docs/setup-preview.png)
 
-![Real Notepad window after accepting keyboard input through the ordinary ChatGPT tools](docs/notepad-live.png)
+### Try an ordinary ChatGPT request
 
-For a second workflow, open Calculator and calculate `7 × 8` using its window and keyboard. Use a disposable window with no personal content. Approval covers the selected app, so review what the open windows contain before approving.
+> Open my approved Paint app on a blank canvas. Select a colour from the toolbar, take a fresh window image to verify the selection, then release the session. Leave the canvas untouched.
 
-## Connect Codex
+You can also try typing a short line into a blank Notepad document and asking ChatGPT to read it back from the new image. [See the verified Notepad result](docs/notepad-live.png) · [Validation and compatibility](docs/VALIDATION.md)
 
-[Local Codex setup](docs/CODEX.md) registers the same application tools on the PC. This connection is useful alongside the separately configured software-development tools in Codex. Operator's tools cover supported apps and have no general shell or filesystem command interface.
+### Use Codex locally
 
-## Permissions and stop
+Codex can use the same Windows application tools over local stdio. Regular ChatGPT uses the private hosted connection. [Codex setup](docs/CODEX.md)
 
-Choose the app and categories in local Setup. Each session still needs visible Windows approval and expires. The backend binds to verified window identity, checks focus before input, and rejects old mouse coordinates. Read the [security model](docs/SECURITY.md) before enabling access. Physical keyboard or mouse input can take over. The `stop` tool, closing the private connection, and disabling permissions provide other ways to revoke access.
+## Preview compatibility
 
-An expired frame requires a fresh capture and new coordinates. After a failed write, observe the app before repeating input. Windows controls foreground activation and may prevent input while a secure desktop, different window, or privileged application is active. The [diagnostics and maintenance guide](docs/INSTALL.md) covers setup failures, repair, upgrade, rollback and uninstall.
+| App type | What to expect |
+| --- | --- |
+| Registered packaged apps | Windows starts the exact package and app you approved. Paint and Notepad are examples. |
+| Desktop GUI apps | Setup discovers supported direct shortcuts. If an update changes the approved executable, review it again. |
+| Separate launchers and helpers | Each window needs a supported identity of its own. A launcher's permission never extends to its child processes. |
 
-## Preview status
+Elevated or protected windows fall outside the supported scope. Rendering and focus behaviour vary across apps. Mobile and unattended use remain unverified. [Compatibility and limitations](docs/VALIDATION.md)
 
-See [validation and limitations](docs/VALIDATION.md) for the tested Windows and ChatGPT paths. Mobile use, Spotify, unattended operation, software installation through chat, elevated UI and additional app profiles remain outside this preview. A future phone workflow could reuse the same authenticated connection where the ChatGPT client supports it. No phone playback claim is made without an observed test.
+## Support the project
 
-## Contribute
+If Windows Operator helps you, give the repository a star, report a bug with a synthetic reproduction, or contribute a fix or compatibility note. Donation links are optional. Windows Operator remains free and open source. [GitHub issues](https://github.com/Lukshys/chatgpt-windows-operator/issues) · [Ko-fi](https://ko-fi.com/lukshys) · [Buy Me a Coffee](https://buymeacoffee.com/lukshys)
 
-Keep patches scoped to app control, consent, setup or recovery. Reproduce with synthetic text and a disposable app window. Attach redacted outcomes and identify the Windows build and client surface, rather than posting live logs or screenshots with personal data. Report security issues through GitHub's private vulnerability reporting if enabled. See the [security policy](SECURITY.md) for what to include.
-
-MIT licensed and attributed to **Lukshys**. See [licence](LICENSE), [third-party notices](THIRD-PARTY.md) and [release checks](docs/RELEASE.md).
+Please keep personal information and live logs out of issue reports. [Security reporting](SECURITY.md) · [MIT licence](LICENSE) · [Third-party notices](THIRD-PARTY.md)

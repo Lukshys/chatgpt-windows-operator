@@ -25,8 +25,8 @@ from mcp.types import ImageContent, TextContent, ToolAnnotations
 from pydantic import Field
 
 from catalog import InstalledApplicationCatalog
-from session import NativeSession, PROFILES, public_reason
-from settings import app_root, exclusive, load
+from session import NativeSession, public_reason
+from settings import app_root, authorised, exclusive, identity_matches, load
 from window_core import Rejected
 
 
@@ -34,7 +34,7 @@ Ticket = Annotated[str, Field(min_length=43, max_length=43, description="Current
 Window = Annotated[str, Field(pattern=r"^[0-9]{1,12}:[0-9]{1,12}$", description="Window ID returned by launch_app or list_windows for this lease.")]
 Frame = Annotated[str, Field(pattern=r"^[0-9a-f]{32}$", description="Fresh screenshot frame from capture_window or bind_window. Recapture on expiry.")]
 Coordinate = Annotated[int, Field(ge=0, lt=8192)]
-App = Literal["calculator", "notepad"]
+App = Annotated[str, Field(pattern=r"^[0-9a-f]{32}$", description="App reference from discover_apps for an individually authorised app.")]
 
 
 class Sessions:
@@ -56,10 +56,12 @@ class Sessions:
             return False
 
     def discovery(self):
-        configured = load(self.settings)["apps"]
-        found = {record["AppID"].split("!", 1)[0].casefold() for record in self.catalog().values()}
-        return {"apps": [{"app": key, "name": label, "installed": family.casefold() in found,
-                          "enabled_locally": key in configured} for key, (label, family) in PROFILES.items()]}
+        catalog = self.catalog()
+        grants = authorised(load(self.settings), catalog)
+        apps = [{"app": ref, "name": row["Name"], "kind": "packaged" if "family" in row else "desktop"}
+                for ref, grant in grants.items() if (row := catalog.get(ref)) and identity_matches(row, grant)]
+        return {"apps": sorted(apps, key=lambda item: (item["name"].casefold(), item["app"])),
+                "requires_local_app_selection": not apps}
 
     def acquire(self, app):
         with self.lock:
@@ -68,7 +70,7 @@ class Sessions:
             if time.monotonic() < self.retry_after:
                 raise Rejected("wait_before_requesting_consent_again")
             settings = load(self.settings)
-            if app not in settings["apps"]:
+            if settings["version"] == 2 and app not in settings["apps"]:
                 raise Rejected("application_disabled_in_local_settings")
             self.pending = True
             generation = self.generation
@@ -78,9 +80,18 @@ class Sessions:
 
         native = None
         try:
+            catalog = self.catalog()
+            grant = authorised(settings, catalog).get(app)
+            if grant is None:
+                raise Rejected("application_disabled_in_local_settings")
+            row = catalog.get(app)
+            if not identity_matches(row, grant):
+                raise Rejected("approved_application_identity_changed")
+            if revoked():
+                raise Rejected("local_application_permission_revoked")
             folder = self.workspace / token_hex(16)
             folder.mkdir()
-            native = self.create([app], folder, scopes=settings["apps"][app],
+            native = self.create(app, row, folder, scopes=grant,
                                  duration=settings["lease_seconds"], revoked=revoked)
             with self.lock:
                 if revoked():
@@ -168,7 +179,7 @@ def application_operations(session):
 
     @mcp.tool(structured_output=False, annotations=observe)
     async def discover_apps() -> list[TextContent | ImageContent]:
-        """Check which supported Windows apps are installed and enabled locally. Does not open any app."""
+        """List approved installed apps only. Other apps are discovered and authorised in local Windows Setup."""
         return await call(session.discovery)
 
     @mcp.tool(structured_output=False, annotations=mutate)

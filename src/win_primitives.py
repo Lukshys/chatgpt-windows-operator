@@ -92,6 +92,8 @@ EXCLUDED_IMAGES = frozenset({
     "conhost.exe", "wsl.exe", "wt.exe", "mmc.exe", "regedit.exe", "taskmgr.exe", "runas.exe",
     "consent.exe", "credentialuibroker.exe", "logonui.exe", "lockapp.exe", "securityhealthhost.exe",
     "sechealthui.exe", "winlogon.exe", "sshd.exe", "wscript.exe", "cscript.exe",
+    "mshta.exe", "rundll32.exe", "regsvr32.exe", "msiexec.exe", "dllhost.exe", "python.exe", "pythonw.exe",
+    "py.exe", "node.exe", "java.exe", "javaw.exe", "bash.exe", "sh.exe", "ssh.exe", "explorer.exe",
 })
 
 def ordinary_user_process(pid, image):

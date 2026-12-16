@@ -11,6 +11,7 @@ import tempfile
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
+from catalog import InstalledApplicationCatalog, legacy_ref
 from settings import app_root
 
 
@@ -40,13 +41,15 @@ async def diagnose(path, *, calculator=False, output=None):
         status, _ = await call("status")
         if status["active"]:
             raise RuntimeError("A new worker unexpectedly has a live lease.")
-        print("MCP ready. " + ", ".join(f"{app['name']}: {'installed' if app['installed'] else 'missing'}"
-                                         for app in discovery["apps"]))
+        print(f"MCP ready. Locally authorised apps available to the client: {len(discovery['apps'])}.")
         if not calculator:
             return
         ticket = None
         try:
-            acquired, _ = await call("acquire", app="calculator")
+            ref = legacy_ref(InstalledApplicationCatalog().catalog(), "calculator")
+            if not ref or not any(app["app"] == ref for app in discovery["apps"]):
+                raise RuntimeError("Enable Calculator in local Setup to run this optional diagnostic.")
+            acquired, _ = await call("acquire", app=ref)
             ticket = acquired["ticket"]
             launched, _ = await call("launch_app", ticket=ticket)
             window_id = launched.get("window_id")

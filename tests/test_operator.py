@@ -18,9 +18,10 @@ from PIL import Image
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from native_backend import Windows
 from connect import clear_connection, load_connection, save_connection
+from catalog import app_fingerprint, app_ref, build_catalog, LEGACY_FAMILIES
 from server import Sessions, application_operations
-from session import NativePolicy, NativeSession, PROFILES
-from settings import DEFAULT, load, save
+from session import NativePolicy, NativeSession
+from settings import DEFAULT, authorised, identity_matches, load, save
 from window_core import Rejected, WindowTask, valid_request
 
 
@@ -28,11 +29,16 @@ TICKET = "A" * 43
 FRAME = "a" * 32
 WINDOW = "10:20"
 SECOND = "11:20"
-CALCULATOR = PROFILES["calculator"][1] + "!App"
+CALCULATOR_FAMILY = LEGACY_FAMILIES["calculator"]
+CALCULATOR = CALCULATOR_FAMILY + "!App"
+DEMO = "Example.Studio_abcd1234efghi!Editor"
+DEMO_REF = app_ref("package", DEMO)
+DEMO_ROW = {"Name": "Example Studio", "AppID": DEMO, "family": DEMO.split("!")[0]}
+SCOPE = {"vision": True, "pointer": True, "keyboard": True}
 
 
 class MockNative:
-    def __init__(self, profiles, folder, *, scopes, duration, revoked):
+    def __init__(self, selected, row, folder, *, scopes, duration, revoked):
         self.active = False
         self.calls = []
         self.revoked = revoked
@@ -54,7 +60,7 @@ class MockNative:
         op = request["operation"]
         self.calls.append(request)
         if op == "discover":
-            return {"apps": [{"app_id": "a" * 32}]}
+            return {"apps": [{"app_id": DEMO_REF}]}
         if op == "launch":
             return {"window_id": WINDOW}
         if op == "bind":
@@ -90,13 +96,15 @@ class MockNative:
 
 
 def configured(path):
-    save(path, {**DEFAULT, "apps": {"calculator": {"vision": True, "pointer": True, "keyboard": True}}})
+    save(path, {**DEFAULT, "apps": {DEMO_REF: {**SCOPE, "identity": app_fingerprint(DEMO_ROW)}}})
 
 
 def model(path):
     settings = path / "settings.json"
     configured(settings)
-    return Sessions(settings, path, create=MockNative, catalog=lambda: {"fixture": {"AppID": CALCULATOR}})
+    return Sessions(settings, path, create=MockNative, catalog=lambda: {DEMO_REF: DEMO_ROW,
+                    app_ref("package", CALCULATOR): {"Name": "Unapproved app", "AppID": CALCULATOR,
+                                                     "family": CALCULATOR_FAMILY}})
 
 
 def content(result):
@@ -105,10 +113,48 @@ def content(result):
 
 class ControllerTests(unittest.TestCase):
     def test_policy_only_accepts_exact_package_family(self):
-        approved = {"Name": "Calculator", "AppID": CALCULATOR}
-        policy = NativePolicy(["calculator"], {"approved": approved,
-                                                   "other": {"AppID": "Other!Calculator", "Name": "Calculator"}})
-        self.assertEqual(set(policy.apps), {CALCULATOR})
+        policy = NativePolicy(DEMO_REF, DEMO_ROW, app_fingerprint(DEMO_ROW))
+        self.assertEqual(policy.apps, {DEMO: {"family": DEMO_ROW["family"]}})
+        self.assertEqual(list(policy.catalog), [DEMO_REF])
+
+    def test_catalog_accepts_new_packages_and_desktop_targets_without_profiles(self):
+        clean = str(Path("fixtures") / "Studio.exe")
+        rows = [{"Name": "New desktop app", "Target": clean},
+                {"Name": "Argument shortcut", "Target": clean, "Arguments": "--extra"},
+                {"Name": "Unknown package", "AppID": "Example.Other_abcd1234efghi!App", "Target": clean},
+                {"Name": "New packaged app", "AppID": DEMO}]
+        lookup = lambda target: target if target == clean else None
+        catalog = build_catalog(rows, [DEMO_ROW["family"]], resolve_desktop=lookup)
+        self.assertEqual({row["Name"] for row in catalog.values()}, {"New desktop app", "New packaged app"})
+        self.assertIn(app_ref("desktop", clean), catalog)
+
+    def test_desktop_approval_expires_when_binary_changes(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "Fixture.exe"
+            path.write_bytes(b"first executable fixture")
+            row = {"Name": "Unlisted desktop app", "AppID": app_ref("desktop", str(path)), "path": str(path)}
+            grant = {**SCOPE, "identity": app_fingerprint(row)}
+            self.assertTrue(identity_matches(row, grant))
+            path.write_bytes(b"different executable fixture contents")
+            self.assertFalse(identity_matches(row, grant))
+
+    def test_desktop_launcher_and_direct_executable_have_independent_grants(self):
+        launcher = str(Path("fixture") / "Editor-launcher.exe")
+        direct = str(Path("fixture") / "Editor.exe")
+        catalog = build_catalog([{"Name": "Example editor", "Target": launcher}], [],
+                                resolve_desktop=lambda value: value if value in {launcher, direct} else None)
+        self.assertEqual(set(catalog), {app_ref("desktop", launcher), app_ref("desktop", direct)})
+        self.assertTrue(catalog[app_ref("desktop", direct)]["Name"].endswith("(direct executable)"))
+        self.assertEqual({row["path"] for row in catalog.values()}, {launcher, direct})
+
+    def test_legacy_approval_migrates_only_one_exact_packaged_app(self):
+        conf = {"version": 1, "apps": {"calculator": SCOPE}}
+        ref = app_ref("package", CALCULATOR)
+        catalog = {ref: {"Name": "Localised Calculator", "AppID": CALCULATOR, "family": CALCULATOR_FAMILY},
+                   DEMO_REF: DEMO_ROW}
+        self.assertEqual(list(authorised(conf, catalog)), [ref])
+        catalog["fixture"] = dict(catalog[ref], AppID=CALCULATOR_FAMILY + "!Other")
+        self.assertEqual(authorised(conf, catalog), {})
 
     def test_mouse_rejects_wrong_window_before_input(self):
         backend = Windows.__new__(Windows)
@@ -154,7 +200,7 @@ class ControllerTests(unittest.TestCase):
     def test_settings_reject_pointer_without_vision(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "settings.json"
-            save(path, {**DEFAULT, "apps": {"calculator": {"vision": False, "pointer": True, "keyboard": True}}})
+            save(path, {**DEFAULT, "apps": {DEMO_REF: {**SCOPE, "vision": False, "identity": app_fingerprint(DEMO_ROW)}}})
             with self.assertRaises(ValueError):
                 load(path)
 
@@ -173,8 +219,9 @@ class ControllerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             gate = model(Path(folder))
             with self.assertRaisesRegex(Rejected, "application_disabled"):
-                gate.acquire("notepad")
-            ticket = gate.acquire("calculator")["ticket"]
+                gate.acquire(app_ref("package", CALCULATOR))
+            self.assertEqual([app["name"] for app in gate.discovery()["apps"]], ["Example Studio"])
+            ticket = gate.acquire(DEMO_REF)["ticket"]
             save(gate.settings, DEFAULT)
             with self.assertRaisesRegex(Rejected, "native_session_denied"):
                 gate.operate(ticket, "windows")
@@ -193,7 +240,7 @@ class ControllerTests(unittest.TestCase):
 
             def acquire():
                 try:
-                    gate.acquire("calculator")
+                    gate.acquire(DEMO_REF)
                 except Rejected as error:
                     result.append(str(error))
 
@@ -225,8 +272,8 @@ class ProtocolTests(unittest.IsolatedAsyncioTestCase):
         async with asyncio.timeout(30), stdio_client(command) as stream, ClientSession(*stream) as client:
             await client.initialize()
             found = content(await client.call_tool("discover_apps", {}))
-            self.assertTrue(found["apps"][0]["installed"])
-            ticket = content(await client.call_tool("acquire", {"app": "calculator"}))["ticket"]
+            self.assertEqual(found["apps"], [{"app": DEMO_REF, "name": "Example Studio", "kind": "packaged"}])
+            ticket = content(await client.call_tool("acquire", {"app": DEMO_REF}))["ticket"]
             self.assertEqual(content(await client.call_tool("launch_app", {"ticket": ticket}))["window_id"], WINDOW)
             self.assertEqual(len(content(await client.call_tool("list_windows", {"ticket": ticket}))["windows"]), 2)
             switched = content(await client.call_tool("bind_window", {"ticket": ticket, "window_id": SECOND}))

@@ -129,6 +129,12 @@ def rollback(root):
         candidate = current["previous"]
         if not candidate or not (root / "versions" / candidate / "environment" / "Scripts" / "python.exe").is_file():
             raise RuntimeError("There is no verified previous installation to restore.")
+        settings_path = root / "settings.json"
+        if settings_path.exists() and (root / "versions" / candidate / "VERSION").read_text().strip() == "0.1.0rc1":
+            settings = load(settings_path)
+            if settings["version"] != 1:
+                # The old runtime cannot interpret catalog-bound identities.
+                save(settings_path, {"version": 1, "lease_seconds": settings["lease_seconds"], "apps": {}})
         save(root / "current.json", {"active": candidate, "previous": current["active"]})
 
 

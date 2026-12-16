@@ -21,7 +21,7 @@ SOURCES = (
     "tools/lock_wheels.py", "tools/package.py",
 )
 ALLOWED_GUIDS = {"45ba127d-10a8-46ea-8ab7-56ea9078943c", "2e941141-7f97-4756-ba1d-9decde894a3d"}
-IMAGE_HASHES = {"docs/setup-preview.png": "2681fa47d6108036fc75355bc94ca4b1b712448e95688f5c7d270aff79f0be21",
+IMAGE_HASHES = {"docs/setup-preview.png": "eb3bad14963c92413c9fcf3cf0ec075092f2943c9558f9f7ff15f54b3054eaed",
                 "docs/notepad-live.png": "0f08d3a6f6ebb5b5e91aaef9fd5b4852dc5dba0c0904fb858b3248b672438f5a"}
 PRIVATE_MARKERS = (*os.getenv("WINDOWS_OPERATOR_PRIVACY_WORDS", "").split(","), os.getenv("USERNAME", ""),
                    os.getenv("COMPUTERNAME", ""))

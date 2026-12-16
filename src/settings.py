@@ -5,12 +5,13 @@ import json
 import msvcrt
 import os
 from pathlib import Path
+import re
 import tempfile
 
+from catalog import LEGACY_FAMILIES, app_fingerprint, legacy_ref
 
-APP_NAMES = {"calculator": "Calculator", "notepad": "Notepad"}
 SCOPES = ("vision", "pointer", "keyboard")
-DEFAULT = {"version": 1, "lease_seconds": 180, "apps": {}}
+DEFAULT = {"version": 2, "lease_seconds": 180, "apps": {}}
 
 
 def app_root():
@@ -39,21 +40,44 @@ def exclusive(path):
 def load(path):
     try:
         with path.open("rb") as stream:
-            raw = stream.read(8193)
+            raw = stream.read(262145)
     except FileNotFoundError:
         return {**DEFAULT, "apps": {}}
-    if len(raw) > 8192:
+    if len(raw) > 262144:
         raise ValueError("Settings exceed the size limit")
     settings = json.loads(raw)
     if (not isinstance(settings, dict) or set(settings) != set(DEFAULT) or type(settings["version"]) is not int
-            or settings["version"] != 1 or type(settings["lease_seconds"]) is not int
+            or settings["version"] not in {1, 2} or type(settings["lease_seconds"]) is not int
             or not 60 <= settings["lease_seconds"] <= 240 or not isinstance(settings["apps"], dict)):
         raise ValueError("Invalid Windows Operator settings")
     for app, flags in settings["apps"].items():
-        if (app not in APP_NAMES or not isinstance(flags, dict) or set(flags) != set(SCOPES)
-                or any(type(v) is not bool for v in flags.values()) or (flags["pointer"] and not flags["vision"])):
+        if not isinstance(flags, dict):
+            raise ValueError("Invalid application permission settings")
+        if settings["version"] == 1:
+            valid = app in LEGACY_FAMILIES and set(flags) == set(SCOPES)
+        else:
+            valid = (bool(re.fullmatch(r"[0-9a-f]{32}", app)) and set(flags) == set(SCOPES) | {"identity"}
+                     and isinstance(flags["identity"], str) and bool(re.fullmatch(r"[0-9a-f]{64}", flags["identity"])))
+        if (not valid or any(type(flags[scope]) is not bool for scope in SCOPES)
+                or (flags["pointer"] and not flags["vision"])):
             raise ValueError("Invalid application permission settings")
     return settings
+
+
+def authorised(settings, catalog):
+    if settings["version"] == 2:
+        return settings["apps"].copy()
+    # Old setup could grant only exact packaged identities. Never translate a
+    # legacy name to an executable or to an ambiguous package registration.
+    return {ref: {**flags, "identity": app_fingerprint(catalog[ref])}
+            for alias, flags in settings["apps"].items() if (ref := legacy_ref(catalog, alias))}
+
+
+def identity_matches(row, grant):
+    try:
+        return row is not None and grant is not None and app_fingerprint(row) == grant["identity"]
+    except (OSError, ValueError):
+        return False
 
 
 def save(path, settings):
