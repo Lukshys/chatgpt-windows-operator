@@ -8,6 +8,8 @@
 
 ## Download and verify RC3
 
+Use the matching checksum file for any separately supplied RC4 candidate. The published RC3 links below refer to the RC3 installer.
+
 Put the installer ZIP and `SHA256SUMS.txt` in the same folder. [Download the ZIP](https://github.com/Lukshys/chatgpt-windows-operator/releases/download/v0.1.0rc3/windows-operator-v0.1.0rc3-win-x64.zip) · [Download the checksum](https://github.com/Lukshys/chatgpt-windows-operator/releases/download/v0.1.0rc3/SHA256SUMS.txt)
 
 Open PowerShell in that folder and run the following command.
@@ -25,6 +27,8 @@ The hash should match the entry for the ZIP in `SHA256SUMS.txt`. The published R
 3. Use the Setup window to pair ChatGPT and configure apps. To reopen it later, run **Settings.cmd** from `%LOCALAPPDATA%\Lukshys\WindowsOperator`. [Pair ChatGPT and approve applications](CONNECT.md)
 
 The installer starts with zero enabled apps. You choose when to start the private connection from Setup. **Check MCP** tests local MCP discovery with the hosted connection stopped. **Test Calculator** is an optional local diagnostic for an approved Calculator install.
+
+In the RC4 candidate, open **Folder permissions…** after pairing to configure a separate signed grant for Explorer and file operations. [Folder permissions](FOLDERS.md)
 
 ## Update, repair or roll back
 

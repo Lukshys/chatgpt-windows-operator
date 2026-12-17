@@ -13,11 +13,14 @@ ROOT = Path(__file__).resolve().parents[1]
 SOURCES = (
     ".gitignore", "Install.cmd", "LICENSE", "README.md", "SECURITY.md", "THIRD-PARTY.md", "VERSION",
     "docs/CODEX.md", "docs/CONNECT.md", "docs/INSTALL.md", "docs/RELEASE.md", "docs/SECURITY.md", "docs/VALIDATION.md",
-    "docs/notepad-live.png", "docs/setup-preview.png",
+    "docs/notepad-live.png", "docs/setup-preview.png", "docs/FOLDERS.md", "docs/operator-banner.svg",
+    "docs/operator-feature-cards.svg", "docs/operator-flow.svg", "docs/paint-demo-illustration.svg",
     "examples/settings.example.json", "installer/launch.py", "installer/setup.py", "requirements-tested.txt", "requirements.lock",
     "src/activity.py", "src/capture_worker.py", "src/catalog.py", "src/connect.py", "src/control_state.py", "src/diagnose.py",
+    "src/folder_explorer.py", "src/folder_grants.py", "src/folder_operations.py", "src/folder_paths.py", "src/folder_setup.py",
     "src/local_pairing.py", "src/native_backend.py", "src/owner_auth.py", "src/ownership.py", "src/packaged_app_launch.py", "src/server.py", "src/session.py",
     "src/settings.py", "src/standing_grants.py", "src/win_primitives.py", "src/window_core.py", "tests/test_operator.py",
+    "tests/test_folders.py",
     "tools/lock_wheels.py", "tools/package.py",
 )
 ALLOWED_GUIDS = {"45ba127d-10a8-46ea-8ab7-56ea9078943c", "2e941141-7f97-4756-ba1d-9decde894a3d"}

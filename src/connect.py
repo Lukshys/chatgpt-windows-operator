@@ -26,6 +26,7 @@ import win32job
 
 from catalog import InstalledApplicationCatalog, app_fingerprint
 from control_state import ControlState
+from folder_setup import folder_permissions
 from local_pairing import LocalPairing, TUNNEL, listener_port
 from settings import SCOPES, app_root, authorised, exclusive, identity_matches, load, save
 from standing_grants import StandingGrants
@@ -506,6 +507,13 @@ def interface(root, discover=None):
     lower.pack(fill="x", pady=8)
     ttk.Button(lower, text="Check MCP", command=check).pack(side="left", padx=4)
     ttk.Button(lower, text="Test Calculator", command=lambda: check(True)).pack(side="left")
+
+    def folder_binding():
+        pairing = current_pairing(control)
+        return pairing.binding if pairing else None
+
+    ttk.Button(lower, text="Folder permissions…",
+               command=lambda: folder_permissions(ui, control, folder_binding)).pack(side="left", padx=4)
     ttk.Label(panel, text="Codex uses the local stdio entry. See the separate Codex guide for setup.", wraplength=490).pack(anchor="w")
 
     def forget():

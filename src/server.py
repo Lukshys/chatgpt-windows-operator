@@ -38,6 +38,8 @@ Window = Annotated[str, Field(pattern=r"^[0-9]{1,12}:[0-9]{1,12}$", description=
 Frame = Annotated[str, Field(pattern=r"^[0-9a-f]{32}$", description="Fresh screenshot frame from capture_window or bind_window. Recapture on expiry.")]
 Coordinate = Annotated[int, Field(ge=0, lt=8192)]
 App = Annotated[str, Field(pattern=r"^[0-9a-f]{32}$", description="App reference from discover_apps for an individually authorised app.")]
+Folder = Annotated[str, Field(pattern=r"^[a-z][a-z0-9-]{0,31}$", description="Owner-defined folder alias.")]
+RelativePath = Annotated[str, Field(min_length=1, max_length=220, description="Relative path with slash separators.")]
 
 
 class CaptureRegion(BaseModel):
@@ -322,6 +324,41 @@ def application_operations(session, *, verifier=None, provider=None, port=8000):
     async def status() -> list[TextContent | ImageContent]:
         """Check this worker's emergency stop latch and whether Windows consent is active or pending."""
         return await call(session.status)
+
+    if verifier is not None:
+        from folder_explorer import ExplorerFolders
+        from folder_operations import FolderOperations
+
+        folders = FolderOperations(session.control, lambda: None if session.control_failed else verifier.binding)
+        explorer = ExplorerFolders(folders, session.workspace, lambda: session.status()["active"])
+
+        @mcp.tool(structured_output=False, annotations=observe)
+        async def discover_folders() -> list[TextContent | ImageContent]:
+            """List signed folder aliases and allowed operations for this paired connection."""
+            return await call(folders.discover, verifier.request_binding())
+
+        @mcp.tool(structured_output=False, annotations=observe)
+        async def inspect_folder(folder: Folder, operation: Literal["list", "read", "file_info"],
+                                 path: RelativePath = ".", offset: Annotated[int, Field(ge=0, le=2000)] = 0
+                                 ) -> list[TextContent | ImageContent]:
+            """List a granted folder, read bounded UTF-8 text, or get a file SHA-256."""
+            return await call(folders.execute, folder, operation, verifier.request_binding(), path, "", "", "", "", offset)
+
+        @mcp.tool(structured_output=False, annotations=mutate)
+        async def change_folder(folder: Folder, operation: Literal["mkdir", "create", "edit", "restore", "copy", "move"],
+                                path: RelativePath, destination: RelativePath = ".",
+                                expected_sha256: Annotated[str, Field(max_length=64)] = "",
+                                text: Annotated[str, Field(max_length=49152)] = "",
+                                backup_id: Annotated[str, Field(max_length=32)] = "") -> list[TextContent | ImageContent]:
+            """Use the exact folder grant. Edits and transfers need a fresh SHA-256. Move also renames within the folder."""
+            return await call(folders.execute, folder, operation, verifier.request_binding(), path, destination,
+                              expected_sha256, text, backup_id, 0)
+
+        @mcp.tool(structured_output=False, annotations=mutate)
+        async def explorer_folder(folder: Folder, operation: Literal["open", "navigate", "inspect", "open_document", "close"],
+                                  path: RelativePath = ".") -> list[TextContent | ImageContent]:
+            """Use one dedicated Explorer tab. Navigation accepts only relative paths in the granted folder."""
+            return await call(explorer.execute, folder, operation, verifier.request_binding(), path)
 
     return mcp
 

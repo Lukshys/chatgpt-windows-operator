@@ -4,6 +4,8 @@
 
 **Open, see, and control the Windows apps you approve from a regular ChatGPT conversation.**
 
+This checkout includes a separate RC4 folder candidate. The public download below is RC3. [RC4 folder permissions and File Explorer](docs/FOLDERS.md)
+
 **[↓ Download RC3 for Windows](https://github.com/Lukshys/chatgpt-windows-operator/releases/download/v0.1.0rc3/windows-operator-v0.1.0rc3-win-x64.zip)** · [Verify SHA-256](https://github.com/Lukshys/chatgpt-windows-operator/releases/download/v0.1.0rc3/SHA256SUMS.txt) · [Release notes](https://github.com/Lukshys/chatgpt-windows-operator/releases/tag/v0.1.0rc3)
 
 [![RC3 pre-release](https://img.shields.io/badge/RC3-pre--release-2563eb?style=flat-square)](https://github.com/Lukshys/chatgpt-windows-operator/releases/tag/v0.1.0rc3)

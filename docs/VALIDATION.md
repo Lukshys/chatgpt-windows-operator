@@ -2,6 +2,18 @@
 
 This is a developer preview for standard-user Windows 11 x64. RC3 acceptance used a regular ChatGPT web conversation with GPT-6 Instant, a private Secure MCP Tunnel, and an isolated install from the candidate ZIP.
 
+## RC4 folder candidate results
+
+| Check | Observed result |
+| --- | --- |
+| Direct file operations | Real disposable NTFS folders passed listing, UTF-8 reading, folder and file creation, hash-checked edit, backup restore, copy and handle-based rename. |
+| Scoped Explorer | The installed worker opened a fresh Explorer window, navigated to a granted subfolder, verified the listing, and opened a temporary text preview in Notepad. The original text file was unchanged. |
+| Boundary tests | Traversal, junctions, hard links, alternate streams, a replaced root, an out-of-scope native location and an added Explorer tab were rejected. The added-tab fixture required a separate local close after the rejection was verified. |
+| Authentication and stop | Local tests rejected an unpaired or expired credential, modified grants, missing capabilities and revoked trust. An installed authenticated HTTP MCP test verified the stop latch and then rejected a revoked bearer. |
+| Installation and privacy | The ZIP installed in an isolated per-user test folder. Setup displayed the separate folder permissions controls. Uninstall removed the profile state. The dependency audit found no known vulnerabilities. The bundle passed the release allowlist and privacy scan. |
+
+The RC4 folder acceptance used the installed runtime through a local authenticated MCP fixture. Live regular ChatGPT acceptance for these new tools remains open. Windows denied creation of a symbolic-link fixture in the standard-user session. A real junction exercised the reparse-point denial.
+
 ## RC3 results
 
 | Check | Observed result |
