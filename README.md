@@ -29,7 +29,7 @@ If you reach a Codex usage limit, you can continue supported Windows tasks throu
 
 ## What can it do?
 
-![Four feature cards for ChatGPT Instant, Windows control, standing grants, and local safeguards.](docs/operator-features.svg)
+![Four feature cards for ChatGPT Instant, Windows control, standing grants, and local safeguards.](docs/operator-feature-cards.svg)
 
 - **Find and open apps.** Setup discovers compatible installed apps. ChatGPT can launch, focus, and capture a window from an app you enable.
 - **Act and check the result.** Click, scroll, drag, or type in the approved window. Use supported keys and shortcuts, then capture a fresh image to see what changed.
