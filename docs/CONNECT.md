@@ -1,48 +1,61 @@
 # Connect regular ChatGPT
 
-The intended client is an ordinary ChatGPT conversation in a web browser. Custom MCP availability depends on the account, workspace and role. Check the current [ChatGPT custom MCP documentation](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt). The Windows desktop must remain unlocked for control.
+Use a private connection for one owner and one Windows PC. First pair on the PC, then choose which apps can be controlled from later ChatGPT conversations. Custom MCP access depends on your ChatGPT account, workspace and role. [OpenAI’s custom MCP connection guide](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt)
 
 ## 1. Prepare an owner-only connection
 
-1. Open the [Platform Tunnels settings](https://platform.openai.com/settings/organization/tunnels) with the intended account. Use a private Secure MCP Tunnel explicitly associated with the ChatGPT workspace. The runtime key and ChatGPT operator need **Tunnels Read + Use**. Ask the workspace administrator if your account cannot create a private custom MCP connection. [Permission and association requirements](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels#permissions-and-access)
-2. Obtain the official Windows x64 [companion client v0.0.21](https://github.com/openai/tunnel-client/releases/tag/v0.0.21), verify the release archive checksum, and extract it. Setup verifies the executable against the pinned build. Use one client per tunnel for stdio. Keep the tunnel and plugin accessible only to the owner. [Stdio deployment limits](https://github.com/openai/tunnel-client/blob/v0.0.21/docs/configuration.md#stdio-deployment-limits)
-3. In Windows Operator Setup, choose the executable and fill the masked tunnel ID and restricted runtime key. Optional storage uses Windows Credential Manager for the current Windows user. Stop the client before changing credentials. Leave **Save connection** unchecked to use the values only for the run. The client makes an outbound connection to OpenAI. The diagnostics bind only to Windows loopback.
+1. Open [Platform Tunnels](https://platform.openai.com/settings/organization/tunnels). Use a private Secure MCP Tunnel associated with the ChatGPT workspace you intend to use. Your runtime key and ChatGPT operator need **Tunnels Read + Use**. Creating a tunnel also requires **Manage**. [Tunnel permissions and workspace association](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels#permissions-and-access)
+2. Download the official Windows x64 **tunnel-client v0.0.21**, verify its archive checksum, and extract it. RC3 checks the selected `tunnel-client.exe` against that pinned build. Keep one running client for the private tunnel. [Official companion download](https://github.com/openai/tunnel-client/releases/tag/v0.0.21)
+3. Open Windows Operator Setup. Use **Browse** to select the verified executable, enter the **Tunnel ID** and restricted **Runtime key**, and confirm that the connection is private. Optionally select **Save connection in Windows Credential Manager** to reuse the details after restarting Setup. The runtime key belongs in Windows Setup. Use the tunnel ID in the ChatGPT form.
 
 ## 2. Pair the Windows PC and ChatGPT
 
-1. In Windows Setup, select **Pair ChatGPT** and wait for **Ready for one local ChatGPT pairing**. Keep Setup running. Open [ChatGPT Plugins](https://chatgpt.com/plugins) in a browser on the Windows PC for this one-time step.
-2. Select **Add → Add custom MCP server**. Name it **Windows Operator**, select **Tunnel**, and choose the same private tunnel. Choose **OAuth** with discovered **Dynamic Client Registration**. Leave `operator:control` enabled and add `offline_access` under **Base scopes** to allow renewal. Keep the runtime key in Windows Setup.
-3. Review the notice, create the private plugin and connect it for your account. Approve the Windows pairing prompt for the connection you just started. Pairing uses the current Windows account and an approval page on Windows loopback. It requires no additional user account.
-4. Select your app in Setup, save its permissions, then choose **Trust selected app** and set its expiry. The paired connection can request a standing session for that app while the Windows desktop is unlocked.
-5. After an ordinary connection interruption, choose **Start private connection** and use the same linked ChatGPT plugin. To remove access, use **Forget saved connection** in Windows Setup to revoke the local pairing, then disconnect the plugin in ChatGPT. Reconnecting after revocation requires pairing again.
+1. Select **Pair ChatGPT** in Windows Setup. Wait for **Ready for one local ChatGPT pairing** and keep Setup open.
+2. On that PC, open [ChatGPT Plugins](https://chatgpt.com/plugins) in your browser. Choose **Add → Add custom MCP server**, name it **Windows Operator**, select **Tunnel**, and choose the same private tunnel.
+3. Select **OAuth** and use the discovered **Dynamic Client Registration** in **Advanced OAuth settings**. Leave `operator:control` enabled and add `offline_access` under **Base scopes** so the link can renew its short-lived credential.
+4. Review the notice and create and connect the private plugin for your account. Approve **Windows Operator – pair ChatGPT** on Windows. Keep the plugin private.
 
-### Attended-only option
+Pairing lasts up to 30 days. If you stopped the connection, select **Start private connection** in Windows Setup and use the same linked plugin. To pair again after expiry or revocation, stop any existing connection with **Disconnect**, then select **Pair ChatGPT**. To remove access, select **Forget saved connection** in Windows Setup and disconnect the named plugin from ChatGPT.
 
-1. For sessions that always require a local app prompt, select **Start private connection** before pairing an install, then open [ChatGPT Plugins](https://chatgpt.com/plugins). Select **Add → Add custom MCP server**.
-2. Name it **Windows Operator**, select **Tunnel** and choose your private tunnel or use its ID in the form. The installer key goes only into the Windows Setup window. For this single-owner stdio setup, the optional upstream authentication choice is **No authentication**, while the Secure MCP Tunnel and workspace enforce access. If the workspace requires additional upstream authentication or multiple people can use the tunnel, do not connect this preview. [Secure MCP Tunnel](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels)
-3. Review the risk notice and create the private plugin. Connect it for your account. Open an ordinary new conversation and select the plugin with `@` when invoking it. Keep Windows Setup open. Do not publish the plugin to a store or workspace.
+## 3. Approve applications
 
-## 3. Test a normal multi-step workflow
+1. Search the installed app list in Setup. Select the app and review its exact package or executable identity. Use **Refresh installed apps** to rescan after installing software.
+2. Enable **Allow selected app**, select **Vision**, **Mouse** and **Keyboard** as needed, and click **Save app permissions**. Mouse control also requires Vision.
+3. For recurring access, select **Trust selected app** and choose an expiry from 1 to 30 days. The signature covers only this app, these permissions and the paired ChatGPT connection. Use **Revoke app trust** whenever you want to end that access.
 
-1. In Windows Setup, select and authorise a compatible installed app. This example uses Notepad with a new blank document and no other open tabs. Ask ChatGPT to call `discover_apps`, then use the app reference it returns with `acquire`. Choose standing approval only through a paired connection for a trusted app. For an attended session, approve the local prompt if it shows the expected app, installed identity and permission scopes. Refresh a cached ChatGPT plugin tool list after upgrading from an older version.
-2. Have ChatGPT call `launch_app`. If required, use `list_windows` until the verified Notepad window appears. Use `bind_window` on that ID. Check that the Notepad document is blank in the returned window PNG.
-3. Ask ChatGPT to use `type_text` to enter `Windows Operator verification 2468`. Follow with a fresh `capture_window` and verify the exact phrase in the displayed image.
-4. Finish with `release`, then use `status` to check that the lease is inactive. `stop` is available to revoke access immediately. ChatGPT may ask for per-action confirmations. Check the app, action and destination before proceeding. Close the synthetic document without saving it.
+Saved app permissions also support attended sessions. When ChatGPT requests attended approval, Windows asks once for that lease. Choose standing approval in your request to use an existing trust grant. Changes to the saved app permissions or its executable identity can require a fresh trust grant. [Security and permissions](SECURITY.md)
 
-## Troubleshoot
+## 4. Use Windows Operator in ChatGPT
 
-| Symptom | What to check |
-| --- | --- |
-| Add custom MCP server is missing | Verify the web client, eligible workspace and creator permissions. |
-| OpenAI rejected the tunnel credential | Check that the same private tunnel is associated with the intended workspace and that the restricted runtime key is valid with Tunnels Read + Use. |
-| The tunnel is missing or fails discovery | Verify workspace association, the runtime key's Read + Use scope, and only one active client. Local readiness alone does not establish hosted polling or discovery. |
-| The tools are old | End the old runtime, reconnect the intended instance, and refresh the plugin's tool catalog where supported. Some clients cache tools. |
-| Consent, app or focus denied | Verify local permission selection, unlock the PC and close unexpected dialogs. The exact selected app window must be foreground for input. |
-| Frame or lease expired | Capture a new frame under the still-valid lease, or acquire a new local approval after the lease ends. Review the current UI before deciding whether to repeat input. |
-| No image, or uncertain result | Use the Windows screen to verify actual state or stop. An input acknowledgement alone does not establish the outcome. |
+Keep Setup open and its private connection running, with Windows signed in and unlocked. Open a regular ChatGPT conversation and select your Windows Operator plugin with `@`.
 
-Stop the private connection and disconnect the plugin after testing. If you forget saved connection details in Windows Setup, remove or rotate the associated credential separately in Platform when appropriate. Mobile setup and phone-originated control are not verified for this preview.
+> Use standing approval for Paint. Open a blank window, select a colour from the toolbar, and check the result with a fresh capture. Leave the canvas blank and release control.
+
+Windows Operator creates a short lease for the selected app each time. A valid standing grant lets ChatGPT request that lease without a new Windows confirmation. ChatGPT may still ask you to confirm a tool action in the conversation.
+
+For precise requests, ask ChatGPT to discover the app, acquire it, launch or bind its window, and verify the result in a fresh capture. At the end, ask it to release the lease and check that `status` reports `active: false`. [Examples and validation](../README.md#try-it-in-chatgpt)
 
 ## Mobile and away-from-PC use
 
-Connect the plugin in ChatGPT web. Mobile access depends on ChatGPT client and workspace availability and uses the same connection. RC3 has no separate phone transport or verified phone-specific workflow. Keep the PC unlocked. ChatGPT may independently ask for confirmation on a tool call. [ChatGPT custom MCP availability](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt)
+Pair on the Windows PC through ChatGPT web. Once paired, regular ChatGPT web can reach the approved app through the private tunnel while the PC remains unlocked and Setup is connected.
+
+OpenAI documents custom MCP setup on web. On mobile, use the same linked private plugin if your ChatGPT client and workspace expose its tools. If it is missing or an action is unavailable, use ChatGPT web. RC3 used desktop web for acceptance and did not run a separate phone workflow. [OpenAI’s availability guidance](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt)
+
+## Troubleshoot
+
+| What you see | What to do |
+| --- | --- |
+| **Add custom MCP server** is missing | Use ChatGPT web and check your account, workspace and plugin creation permissions. |
+| **OpenAI rejected the tunnel credential** | Check the runtime key’s expiry and Tunnels Read + Use permissions, the tunnel ID and the workspace association. Stop the connection before entering updated details. |
+| Pairing or tool discovery fails | Keep Setup open, wait for the paired connection to report ready, and confirm you selected the same private tunnel in ChatGPT. Make sure only one companion client is running for it. |
+| ChatGPT still shows an old tool list | Restart the installed connection and refresh the plugin’s tool list where available. A new conversation can help after the tool list has refreshed. |
+| Windows asks for consent again | Ask for standing approval. Check that you used **Trust selected app**, that its grant and pairing remain valid, and that the correct plugin is selected. A ChatGPT tool confirmation is separate from the Windows prompt. |
+| App, window or focus is denied | Unlock Windows, clear unexpected dialogs, and check the approved app identity and permissions. Use a compatible direct executable entry if a launcher opens the app in a different process. |
+| Frame or session is stale | Ask for a fresh capture if the lease is active. If it has ended, start a fresh bounded task. Verify the app’s state before repeating any action. |
+| `release` returns `native_session_denied` | Check `status`. If it reports `active: false`, there is no active lease to release. If it reports an active lease or you need control stopped immediately, use **Emergency stop** in Setup or the `stop` tool. |
+
+In two longer RC3 workflows, `release` returned `native_session_denied` and the following `status` calls showed inactive leases. The cause was not established. A separate standing acquire-and-release check succeeded and also confirmed inactivity. [Acceptance details](VALIDATION.md#rc3-results)
+
+## Attended-only connection
+
+For a fresh unpaired install, you can choose **Start private connection** instead of **Pair ChatGPT**. Add the owner-only tunnel as a private custom MCP server in ChatGPT web. If your workspace permits this attended transport, select **No authentication** for the upstream MCP setting. Secure MCP Tunnel and workspace access controls still apply. Use this mode only with an owner-only tunnel. Every app lease requires local Windows consent. [Secure MCP Tunnel](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels)

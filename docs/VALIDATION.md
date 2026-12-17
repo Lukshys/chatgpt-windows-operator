@@ -9,11 +9,13 @@ This is a developer preview for standard-user Windows 11 x64. RC3 acceptance use
 | Pair once and trust once | The owner approved the ChatGPT pairing and one Paint grant. The local audit recorded one pairing and a single signed grant revision across three standing leases. |
 | Mouse and vision | Regular ChatGPT discovered Paint, acquired standing access, launched and bound the window, selected the red swatch with a mouse click, and verified the new selection in a fresh capture. |
 | Reconnect and keyboard | The original tunnel runtime and worker exited. A fresh ChatGPT conversation on the same linked connection used the restarted worker and reused the grant without a Windows prompt. ChatGPT pressed Ctrl+A and verified the selection border in a new capture. |
-| Cleanup | Two longer runs returned a release denial, and a subsequent status check found each lease inactive. A separate acquire-and-release check succeeded and confirmed inactive status. The blank canvas was closed without saving and the temporary connection was disconnected. |
+| Cleanup | Two longer runs returned `native_session_denied` on `release`. Each following `status` call showed `active: false`. A separate acquire-and-release check succeeded and confirmed inactive status. The cause of the two denials was not established. The blank canvas was closed without saving and the temporary connection was disconnected. |
 | Security regression tests | Automated tests cover owner and app binding, signed grant tampering, expiry and revocation, bearer refresh and replay rejection, persistent stop, stale frames, and window and input guards. Earlier native testing exercised physical takeover. |
 | Client coverage | RC3 acceptance ran on regular ChatGPT web. No phone-specific workflow was exercised. |
 
 Thirty automated tests passed. The dependency audit found no known vulnerabilities in the 31 locked dependencies at the time of testing. The isolated per-user install exercised installation, repair and removal of local settings and pairing state.
+
+Region capture, right-click, double-click, drag and scoped key handling have automated protocol or guard coverage. The hosted RC3 Paint run exercised a single click, a fresh window image and Ctrl+A. [What to do if release is denied](CONNECT.md#troubleshoot)
 
 ## Earlier release evidence
 

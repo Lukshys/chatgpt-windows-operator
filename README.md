@@ -1,64 +1,60 @@
 # ChatGPT Windows Operator
 
-**Give regular ChatGPT eyes and hands on the Windows applications you approve.**
+**Control your Windows apps from a regular ChatGPT conversation.**
 
-[Download RC3](https://github.com/Lukshys/chatgpt-windows-operator/releases/tag/v0.1.0rc3) · [Connect ChatGPT](docs/CONNECT.md) · [Use Codex locally](docs/CODEX.md) · [Security](docs/SECURITY.md)
+Ask ChatGPT to open an app you approve, see its window, and use the mouse or keyboard. For apps you trust, approve access once in Windows Setup and use them again in future conversations.
 
-> **RC3 is a single-owner developer preview for Windows 11 x64.** Pair a private ChatGPT connection, then choose which apps can use recurring access. Each trusted app permission has an expiry and can be revoked from Windows Setup.
+[Download the Windows installer](https://github.com/Lukshys/chatgpt-windows-operator/releases/download/v0.1.0rc3/windows-operator-v0.1.0rc3-win-x64.zip) · [SHA-256 checksums](https://github.com/Lukshys/chatgpt-windows-operator/releases/download/v0.1.0rc3/SHA256SUMS.txt) · [RC3 release notes](https://github.com/Lukshys/chatgpt-windows-operator/releases/tag/v0.1.0rc3)
 
-Windows Operator can find a supported installed application, open it, focus a window, read its interface, and interact with it using mouse and keyboard. A fresh window image lets ChatGPT check whether the action worked. Use attended approval for a single session or signed standing access for a trusted app.
+**RC3 pre-release** · Windows 11 x64 build 26100 or later · One owner, one paired ChatGPT connection
 
-## From a conversation to a Windows window
+## What RC3 can do
 
-```mermaid
-flowchart LR
-    Chat[Regular ChatGPT] --> Tunnel[Private Secure MCP Tunnel]
-    Tunnel --> Operator[Windows Operator]
-    Owner[Local pairing, app permissions and stop] --> Operator
-    Operator --> App[Authorised app window]
-    App -->|Fresh window image| Operator
-```
+| Capability | What you can ask ChatGPT to do |
+| --- | --- |
+| Find and open apps | Discover approved apps from your Windows app catalog, launch one, and select its window. Refresh the catalog after installing software. |
+| See and verify | Read a fresh screenshot of the selected window or a smaller region, then check what changed after an action. |
+| Use mouse and keyboard | Click, right-click, double-click, scroll or drag within the approved window. Type text and use supported keys and shortcuts such as Tab, Enter and Ctrl+A. |
+| Return in another conversation | Use a locally signed standing grant tied to the exact app, allowed actions, paired connection and expiry. The grant survives an ordinary reconnect. |
 
-Setup reads the Windows application catalog and shows compatible packaged and desktop applications. Search for the app you want, pick its **Vision**, **Mouse** and **Keyboard** permissions, and save. Use **Refresh installed apps** after installing new software. ChatGPT sees the apps you authorised locally. [Permission model](docs/SECURITY.md)
+Windows Setup starts with every app disabled. You choose **Vision**, **Mouse** and **Keyboard** per app. Physical input can take over, and **Emergency stop** blocks new sessions across restarts until you restore control locally. [Permissions and security](docs/SECURITY.md)
 
 ## Get started
 
-1. Use Windows 11 x64 build 26100 or later and 64-bit Python 3.15 with Tk. Download the ZIP, verify it with `Get-FileHash -Algorithm SHA256`, extract it, and run **Install.cmd** as your normal Windows user. [Release downloads](https://github.com/Lukshys/chatgpt-windows-operator/releases)
-2. In Setup, select an installed app and save its permissions. For a first run, use a blank document or another window containing test data. [Install, update and uninstall](docs/INSTALL.md)
-3. Set up your own private Secure MCP Tunnel and pair regular ChatGPT web once from your Windows PC. Availability depends on your account and workspace. [ChatGPT connection guide](docs/CONNECT.md)
-4. Try the Paint example below. Use an attended session or select **Trust selected app** in Setup for recurring control. Physical takeover, the `stop` tool and ending the connection can revoke active control. [Troubleshooting](docs/CONNECT.md#troubleshoot)
+1. **Install.** Get 64-bit Python 3.15 with its `py` launcher and Tk. Verify the ZIP against `SHA256SUMS.txt`, extract it, then run **Install.cmd** as your normal Windows user. [Installer and checksum instructions](docs/INSTALL.md)
+2. **Connect regular ChatGPT.** In Windows Setup, enter the details of your own private Secure MCP Tunnel and select **Pair ChatGPT**. Add the private plugin in ChatGPT web on that PC and approve the one-time Windows pairing prompt. [Connect ChatGPT step by step](docs/CONNECT.md)
+3. **Approve an app once.** Select an app, save the permissions you want, then choose **Trust selected app** and set an expiry. For a one-off task, leave standing access off and approve one attended session instead. [Choose app permissions](docs/CONNECT.md#3-approve-applications)
+4. **Use it in ChatGPT.** Open a new conversation and select the private plugin with `@`. Ask it to use standing approval for a trusted app and verify the result. Keep Setup running, the private connection active, and Windows unlocked. [Start a conversation](docs/CONNECT.md#4-use-windows-operator-in-chatgpt)
 
-![Windows Operator Setup with a searchable application catalog and separate permissions](docs/setup-preview.png)
+## Try it in ChatGPT
 
-### Try an ordinary ChatGPT request
+Start with a blank Paint document. In the RC3 test, regular ChatGPT selected the red swatch, verified it in a fresh capture, and used the same grant after reconnecting to select the blank canvas with Ctrl+A. Both actions used standing approval. [RC3 acceptance results](docs/VALIDATION.md#rc3-results)
 
-> Open my approved Paint app on a blank canvas. Select a colour from the toolbar, take a fresh window image to verify the selection, then release the session. Leave the canvas untouched.
+> Use Windows Operator with standing approval to open Paint on a blank canvas. Select the red swatch and verify the selection in a fresh image. Leave the canvas untouched, save nothing, and release the session.
 
-You can also try typing a short line into a blank Notepad document and asking ChatGPT to read it back from the new image. [See the verified Notepad result](docs/notepad-live.png) · [Validation and compatibility](docs/VALIDATION.md)
+| App | Example request | Evidence |
+| --- | --- | --- |
+| Spotify | “Open Spotify, search for the track I name, play it, and verify that the player shows it playing. Leave playback running and release control.” | Discovered in the catalog. Playback is an unverified RC3 example. |
+| Firefox | “Open Firefox in a blank tab. Click the address bar, type `example.com`, press Enter, and tell me the page heading you see.” | Discovered in the catalog. Browsing is an unverified RC3 example. |
+| Notepad | “Open a blank document, type ‘Operator check’, and verify the text in a fresh image. Leave it unsaved.” | [Text entry was demonstrated in RC1.](docs/notepad-live.png) |
+| VLC | “Open VLC, show the playlist, and verify that it’s empty before releasing control.” | The playlist workflow was demonstrated in RC2. |
 
-Regular ChatGPT opened an isolated VLC window, selected its playlist control, verified the empty playlist in a new capture, and released the session in RC2 acceptance. [Acceptance results](docs/VALIDATION.md)
+Compatibility varies by app, build and how the app launches. File Explorer, elevated windows and remote software installation are outside RC3’s scope. [Compatibility and earlier results](docs/VALIDATION.md)
 
-### Use Codex locally
+## Desktop and mobile ChatGPT
 
-Codex can use the same Windows application tools over local stdio. Regular ChatGPT uses the private hosted connection. [Codex setup](docs/CODEX.md)
+Set up and pair in ChatGPT web on the Windows PC. After pairing, use the same linked plugin in regular ChatGPT web while the PC is unlocked and connected. On a phone, availability depends on whether the mobile client exposes that private plugin and its tools in your account and workspace. RC3 acceptance used desktop web. [Mobile and away-from-PC use](docs/CONNECT.md#mobile-and-away-from-pc-use)
 
-### Mobile and away-from-PC use
+Local Codex is also available through stdio for attended use. [Codex setup](docs/CODEX.md)
 
-Trusted apps are available from the paired connection while Windows is unlocked and Operator is running. Mobile availability depends on ChatGPT client and workspace support. RC3 validation used regular ChatGPT web. [Mobile and away-from-PC status](docs/CONNECT.md#mobile-and-away-from-pc-use)
+## Stop, revoke or troubleshoot
 
-## Preview compatibility
-
-| App type | What to expect |
-| --- | --- |
-| Registered packaged apps | Windows starts the exact package and app you approved. Paint and Notepad are examples. |
-| Desktop GUI apps | Setup discovers supported direct shortcuts. If an update changes the approved executable, review it again. |
-| Separate launchers and helpers | Each window needs a supported identity of its own. A launcher's permission never extends to its child processes. |
-| File Explorer | Planned as a separately approved folder session. Explorer remains disabled in the general app catalog because its process also hosts shared Windows shell surfaces. |
-
-Elevated or protected windows fall outside the supported scope. Rendering and focus behaviour vary across apps. [Compatibility and limitations](docs/VALIDATION.md)
+- Use **Revoke app trust** to end recurring access for one app. Use **Forget saved connection** to revoke the pairing.
+- Use **Emergency stop** in Setup to stop Operator immediately. Use **Restore control** on Windows to allow new sessions after a stop.
+- In two longer RC3 runs, `release` returned `native_session_denied` and a follow-up `status` showed no active lease. A separate release check succeeded. If this happens, check `status` before trying more input. [Troubleshooting](docs/CONNECT.md#troubleshoot)
 
 ## Support the project
 
-If Windows Operator helps you, give the repository a star, report a bug with a synthetic reproduction, or contribute a fix or compatibility note. Donation links are optional. Windows Operator remains free and open source. [GitHub issues](https://github.com/Lukshys/chatgpt-windows-operator/issues) · [Ko-fi](https://ko-fi.com/lukshys) · [Buy Me a Coffee](https://buymeacoffee.com/lukshys)
+Windows Operator is free and open source. You can help by starring the repository, filing a bug with a synthetic example, or contributing a fix or compatibility note. Donations are optional. [GitHub issues](https://github.com/Lukshys/chatgpt-windows-operator/issues) · [Ko-fi](https://ko-fi.com/lukshys) · [Buy Me a Coffee](https://buymeacoffee.com/lukshys)
 
-Please keep personal information and live logs out of issue reports. [Security reporting](SECURITY.md) · [MIT licence](LICENSE) · [Third-party notices](THIRD-PARTY.md)
+[Security reporting](SECURITY.md) · [MIT licence](LICENSE) · [Third-party notices](THIRD-PARTY.md) · [Previous releases](https://github.com/Lukshys/chatgpt-windows-operator/releases)

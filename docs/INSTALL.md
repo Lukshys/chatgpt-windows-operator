@@ -1,17 +1,43 @@
 # Install and maintain Windows Operator
 
-Extract the installer ZIP to a folder you own. Use `Get-FileHash -Algorithm SHA256` to verify the download against the release checksum. Run `Install.cmd` as a standard user and choose **Install, update, or repair**. Setup installs no background service and opens no remote connection until you explicitly start one. Dependencies come from their upstream Python packages through a hash-locked wheel install. For a disconnected machine, download the exact compatible wheels separately and pass `--wheelhouse` in the CLI.
+## Before you start
 
-**Reopen Setup** with `Settings.cmd` in the installed per-user folder under `LOCALAPPDATA/Lukshys/WindowsOperator`. Search the discovered app list, select an app, set its vision, mouse and keyboard permissions, and save. An app update can change a desktop executable's identity. Refresh the catalog and review the changed identity before granting it again. Credentials, if saved, live in the current user's Windows Credential Manager. **Check MCP** verifies discovery of locally authorised apps independently of a tunnel. **Test Calculator** is an optional diagnostic.
+- Use Windows 11 x64 build 26100 or later and a normal Windows user session.
+- Install 64-bit Python 3.15 with the `py` launcher and Tcl/Tk support. [Python for Windows](https://www.python.org/downloads/windows/)
+- For a regular ChatGPT connection, you also need access to private custom MCP connections in ChatGPT web and your own Secure MCP Tunnel. [ChatGPT setup](CONNECT.md)
 
-For repeat control through regular ChatGPT, use **Pair ChatGPT** once with your private connection. Select a saved app, choose **Trust selected app** and set its expiry. Use **Revoke app trust** to end standing access or **Forget saved connection** to revoke the pairing. Apps with only saved permissions use attended sessions. [Connect regular ChatGPT](CONNECT.md)
+## Download and verify RC3
 
-The [example settings](../examples/settings.example.json) start with no activated app grants. Setup enables no applications until you save your choices. The new catalog preserves compatible packaged grants from the first pre-release. Rolling back to v0.1.0rc1 after saving new-format grants clears its app approvals so its older schema can start safely.
+Put the installer ZIP and `SHA256SUMS.txt` in the same folder. [Download the ZIP](https://github.com/Lukshys/chatgpt-windows-operator/releases/download/v0.1.0rc3/windows-operator-v0.1.0rc3-win-x64.zip) · [Download the checksum](https://github.com/Lukshys/chatgpt-windows-operator/releases/download/v0.1.0rc3/SHA256SUMS.txt)
 
-Some Start entries point to an intermediary launcher. When Setup finds a compatible sibling on disk, it offers a separately named **direct executable** entry. Select and verify that identity locally if you want to control the app window. Approval of a launcher does not grant control of its child processes.
+Open PowerShell in that folder and run the following command.
 
-**Update or repair.** Close Settings to stop its private connection. Close any local Codex process that still owns the MCP worker. Extract a verified bundle and run **Install, update, or repair**. Setup creates a new isolated version, verifies its packages and runs discovery before changing the selected version. Restart the client to reload the tools. Use **Roll back** to switch to the previous verified slot if needed.
+```powershell
+Get-FileHash -Algorithm SHA256 -LiteralPath '.\windows-operator-v0.1.0rc3-win-x64.zip'
+```
 
-**Emergency stop.** Select **Emergency stop** in Settings or call `stop` from the connected client. The stop remains in effect across worker restarts and repairs. To resume, select **Restore control** in local Windows Settings and start a new app session. Setup blocks rollback to an older version without emergency stop while the latch is set.
+The hash should match the entry for the ZIP in `SHA256SUMS.txt`. The published RC3 ZIP has SHA-256 `d7e5b0eab1d138c4b6acd6d3effd47475cfd4b1b6528fc7e611b778b38db77b1`. Capitalisation of the hash is immaterial. If the values differ, download the matching assets again before running the installer. [Release page](https://github.com/Lukshys/chatgpt-windows-operator/releases/tag/v0.1.0rc3)
 
-**Uninstall.** Close Settings and any local client using Operator. Run `Install.cmd` from the extracted bundle and choose **Uninstall**. Choose whether to retain app settings and saved connection. Remove the specifically named plugin or Codex MCP entry after testing. Other client entries and applications are preserved by the installer. Setup refuses linked or unfamiliar product locations.
+## Install and reopen Setup
+
+1. Extract the ZIP into a folder you own. Open the extracted `windows-operator` folder and double-click **Install.cmd**.
+2. Choose **Install, update, or repair**. Setup installs for your Windows account, fetches hash-locked dependencies and checks local MCP discovery before activating the installed version.
+3. Use the Setup window to pair ChatGPT and configure apps. To reopen it later, run **Settings.cmd** from `%LOCALAPPDATA%\Lukshys\WindowsOperator`. [Pair ChatGPT and approve applications](CONNECT.md)
+
+The installer starts with zero enabled apps. You choose when to start the private connection from Setup. **Check MCP** tests local MCP discovery with the hosted connection stopped. **Test Calculator** is an optional local diagnostic for an approved Calculator install.
+
+## Update, repair or roll back
+
+Close Setup and any Codex session that owns the Operator worker. Verify and extract the desired installer ZIP, then choose **Install, update, or repair**. Setup checks the new installation before switching to it. Reopen Setup and start your private connection again.
+
+Use **Roll back** to switch to the previous verified slot. An emergency stop survives repairs and restarts. Setup blocks a rollback to a version without that safeguard while the stop is latched. RC1’s older schema clears newer-format app approvals on rollback. [Existing releases](https://github.com/Lukshys/chatgpt-windows-operator/releases)
+
+You can refresh the app catalog after installing or updating an app. If a desktop executable has changed, review the new identity, save its permissions again and renew standing access as needed. [Application permissions](CONNECT.md#3-approve-applications)
+
+## Uninstall
+
+1. If you are retiring the connection, choose **Forget saved connection** in Setup and disconnect the named plugin in ChatGPT.
+2. Close Setup and any local client using Operator. Run **Install.cmd** from the extracted installer and choose **Uninstall**.
+3. Choose whether to keep your app settings and saved connection. Choose removal to clear local settings and pairing state. Remove the named Codex MCP entry if you configured it. [Codex removal](CODEX.md)
+
+For offline installation, supply the exact compatible dependency wheels to Setup with its `--wheelhouse` option.
