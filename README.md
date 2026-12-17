@@ -20,12 +20,12 @@ If you reach a Codex usage limit, you can continue supported Windows tasks throu
 
 ## Get started
 
-**You’ll need** Windows 11 x64 build 26100 or later, 64-bit Python 3.15 with the `py` launcher and Tk, and an account or workspace that can add a private custom MCP connection in ChatGPT web.
+**Check before you download.** In the ChatGPT web workspace you want to use, open **Plugins** and look for **Add custom MCP server** under **Add**. Hosted control requires that permission and access to your own Secure MCP Tunnel. The Windows installer requires Windows 11 x64 build 26100 or later and 64-bit Python 3.15 with the `py` command and Tcl/Tk. [Check your workspace and Windows setup](docs/INSTALL.md#before-you-start)
 
-1. **Install.** Download the RC4 ZIP, check its SHA-256, and extract it. Run **Install.cmd** as your normal Windows user. [Installation and checksum guide](docs/INSTALL.md)
-2. **Pair ChatGPT once.** Use the pinned companion and your own private Secure MCP Tunnel. In Setup, choose **Pair ChatGPT**. On that PC, add your owner-only plugin in ChatGPT web using **Tunnel** and **OAuth**, then approve the Windows prompt. Keep the runtime key in Setup. [Connection guide and OAuth settings](docs/CONNECT.md)
-3. **Choose what to share.** Save an app’s **Vision**, **Mouse**, and **Keyboard** permissions. Choose **Trust selected app** for repeat use, or attended approval for one session. For files, open **Folder permissions…**, select a folder, and choose the operations you want to allow. [App permissions](docs/CONNECT.md#3-approve-applications) · [Folder setup](docs/FOLDERS.md#approve-a-folder)
-4. **Ask in ChatGPT.** Keep Windows unlocked and Setup connected. Select the plugin with `@`, name an approved app or folder alias, and confirm any tool actions ChatGPT presents. [Start a conversation](docs/CONNECT.md#4-use-windows-operator-in-chatgpt)
+1. **Install.** Download the RC4 ZIP and its checksum file. Verify the ZIP, extract it, then run **Install.cmd** inside the extracted `windows-operator` folder as your normal Windows user. Choose **Install, update, or repair**. [Installation and checksum guide](docs/INSTALL.md)
+2. **Pair ChatGPT.** Prepare your private Secure MCP Tunnel and the official companion client. In Windows Setup choose **Pair ChatGPT**. Once Setup reports it is ready, create a private plugin in ChatGPT web with **Tunnel** and **OAuth**, connect it, and approve the Windows pairing prompt. The runtime key goes in Windows Setup. ChatGPT uses the tunnel ID. [Step-by-step connection guide](docs/CONNECT.md)
+3. **Approve one app to start.** In Windows Setup, select Paint, enable **Allow selected app**, choose **Vision** and **Mouse**, and click **Save app permissions**. For repeat use, **Trust selected app** creates a grant with an expiry. Folder access is configured separately under **Folder permissions…**. [App permissions](docs/CONNECT.md#3-approve-applications) · [Folder setup](docs/FOLDERS.md#approve-a-folder)
+4. **Try Paint in ChatGPT.** Keep Windows unlocked and Setup connected. Select your plugin with `@` in a new conversation. Ask it to pick a colour on a blank Paint canvas and show you the result. If you chose one-session access, approve the Windows prompt when it appears. ChatGPT may also ask to confirm tool actions. [First-run prompt and expected result](docs/CONNECT.md#first-run-paint-check)
 
 ## What can it do?
 

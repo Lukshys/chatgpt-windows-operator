@@ -2,9 +2,9 @@
 
 ## Before you start
 
-- Use Windows 11 x64 build 26100 or later and a normal Windows user session.
-- Install 64-bit Python 3.15 with the `py` launcher and Tcl/Tk support. [Python for Windows](https://www.python.org/downloads/windows/)
-- For a regular ChatGPT connection, you also need access to private custom MCP connections in ChatGPT web and your own Secure MCP Tunnel. [ChatGPT setup](CONNECT.md)
+- Check **Settings → System → About** for an x64-based processor and Windows 11 OS build 26100 or later. Use your normal Windows account.
+- Install 64-bit Python 3.15 with the `py` command and Tcl/Tk support. In PowerShell, run `py -3.15 -m tkinter` and close the small test window when it opens. If it fails, check that the Python launcher and Tcl/Tk components are installed. [Python for Windows](https://www.python.org/downloads/windows/) · [Tkinter verification](https://docs.python.org/3.15/library/tkinter.html)
+- Check **Plugins → Add → Add custom MCP server** in the ChatGPT web workspace you want to use. OpenAI documents full custom MCP support on web for Business and Enterprise/Edu, subject to workspace and role permissions. You will also need your own Secure MCP Tunnel and runtime key. [Current ChatGPT availability](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt#availability-and-requirements) · [Connection guide](CONNECT.md)
 
 ## Download and verify RC4
 
@@ -22,9 +22,9 @@ The hash should match the entry for the RC4 ZIP in `SHA256SUMS.txt` from the sam
 
 1. Extract the ZIP into a folder you own. Open the extracted `windows-operator` folder and double-click **Install.cmd**.
 2. Choose **Install, update, or repair**. Setup installs for your Windows account, fetches hash-locked dependencies and checks local MCP discovery before activating the installed version.
-3. Use the Setup window to pair ChatGPT and configure apps. To reopen it later, run **Settings.cmd** from `%LOCALAPPDATA%\Lukshys\WindowsOperator`. [Pair ChatGPT and approve applications](CONNECT.md)
+3. Use the Setup window to pair ChatGPT and configure apps. To reopen Setup later, paste `%LOCALAPPDATA%\Lukshys\WindowsOperator` into the File Explorer address bar, press Enter, and double-click **Settings.cmd**. [Pair ChatGPT and approve applications](CONNECT.md)
 
-The installer starts with zero enabled apps. You choose when to start the private connection from Setup. **Check MCP** tests local MCP discovery with the hosted connection stopped. **Test Calculator** is an optional local diagnostic for an approved Calculator install.
+The installer starts with zero enabled apps. You choose when to start the private connection from Setup. With the hosted connection stopped, **Check MCP** tests local discovery. A result of zero authorised apps is expected on a fresh install. To check hosted access, pair ChatGPT and try one approved app. [First-run Paint check](CONNECT.md#first-run-paint-check) **Test Calculator** is an optional local diagnostic for an approved Calculator install.
 
 Open **Folder permissions…** after pairing to configure a separate signed grant for Explorer and file operations. [Folder permissions](FOLDERS.md)
 
