@@ -27,10 +27,10 @@
     <path d="M35 131 H51 M35 138 H44 M39 145 L43 149 L51 141"/>
     <path d="M368 122 L382 128 V137 Q382 147 368 154 Q354 147 354 137 V128 Z M362 138 L366 142 L375 133"/>
   </g>
-  <g fill="#f0f6ff" font-family="Segoe UI, Arial, sans-serif" font-weight="650" font-size="29">
-    <text x="84" y="53">ChatGPT Instant</text>
-    <text x="409" y="53">Windows control</text>
-    <text x="84" y="148">Standing grants</text>
-    <text x="409" y="148">Local safeguards</text>
+  <g fill="#f0f6ff" font-family="Segoe UI, Arial, sans-serif" font-weight="650" font-size="26">
+    <text x="84" y="52">ChatGPT Instant</text>
+    <text x="409" y="52">Windows control</text>
+    <text x="84" y="147">Standing grants</text>
+    <text x="409" y="147">Local safeguards</text>
   </g>
 </svg>
