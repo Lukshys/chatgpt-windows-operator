@@ -1,6 +1,6 @@
 # Validation and known limitations
 
-This is a developer preview for standard-user Windows 11 x64. RC3 acceptance used regular ChatGPT web, a private Secure MCP Tunnel and an isolated install from the candidate ZIP.
+This is a developer preview for standard-user Windows 11 x64. RC3 acceptance used a regular ChatGPT web conversation with GPT-6 Instant, a private Secure MCP Tunnel, and an isolated install from the candidate ZIP.
 
 ## RC3 results
 
@@ -11,7 +11,7 @@ This is a developer preview for standard-user Windows 11 x64. RC3 acceptance use
 | Reconnect and keyboard | The original tunnel runtime and worker exited. A fresh ChatGPT conversation on the same linked connection used the restarted worker and reused the grant without a Windows prompt. ChatGPT pressed Ctrl+A and verified the selection border in a new capture. |
 | Cleanup | Two longer runs returned `native_session_denied` on `release`. Each following `status` call showed `active: false`. A separate acquire-and-release check succeeded and confirmed inactive status. The cause of the two denials was not established. The blank canvas was closed without saving and the temporary connection was disconnected. |
 | Security regression tests | Automated tests cover owner and app binding, signed grant tampering, expiry and revocation, bearer refresh and replay rejection, persistent stop, stale frames, and window and input guards. Earlier native testing exercised physical takeover. |
-| Client coverage | RC3 acceptance ran on regular ChatGPT web. No phone-specific workflow was exercised. |
+| Client coverage | The hosted Paint workflows ran in ordinary ChatGPT web conversations using GPT-6 Instant. RC3 has no separate phone-specific acceptance result. |
 
 Thirty automated tests passed. The dependency audit found no known vulnerabilities in the 31 locked dependencies at the time of testing. The isolated per-user install exercised installation, repair and removal of local settings and pairing state.
 

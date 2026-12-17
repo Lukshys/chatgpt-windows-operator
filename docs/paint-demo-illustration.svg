@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="864" height="276" viewBox="0 0 864 276" role="img" aria-labelledby="title desc">
+  <title id="title">Illustration of RC3's verified Paint workflow</title>
+  <desc id="desc">Two original drawings show the observed results. The mouse selected the red swatch. After reconnecting, Ctrl+A put a selection border around the blank canvas.</desc>
+  <rect x="1" y="1" width="862" height="274" rx="19" fill="#101722" stroke="#394e71" stroke-width="2"/>
+  <g font-family="Segoe UI, Arial, sans-serif" font-weight="650" font-size="24" fill="#f2f6ff">
+    <text x="32" y="45">Red swatch selected</text>
+    <text x="452" y="45">Blank canvas selected</text>
+  </g>
+
+  <g>
+    <rect x="28" y="64" width="390" height="184" rx="13" fill="#202d44" stroke="#5175ad" stroke-width="2"/>
+    <rect x="446" y="64" width="390" height="184" rx="13" fill="#202d44" stroke="#5175ad" stroke-width="2"/>
+    <path d="M 30 94 H 416 M 448 94 H 834" stroke="#425f8a" stroke-width="1.5"/>
+    <g fill="#8ac5ff">
+      <circle cx="46" cy="80" r="3"/>
+      <circle cx="464" cy="80" r="3"/>
+    </g>
+    <g fill="#718ab2">
+      <circle cx="57" cy="80" r="3"/><circle cx="68" cy="80" r="3"/>
+      <circle cx="475" cy="80" r="3"/><circle cx="486" cy="80" r="3"/>
+    </g>
+    <g fill="#3c5279">
+      <rect x="43" y="108" width="52" height="17" rx="4"/>
+      <rect x="106" y="108" width="29" height="17" rx="4"/>
+      <rect x="461" y="108" width="52" height="17" rx="4"/>
+      <rect x="524" y="108" width="29" height="17" rx="4"/>
+    </g>
+    <g stroke="#b5dbff" stroke-width="1">
+      <circle cx="166" cy="116" r="10" fill="#182130"/>
+      <circle cx="198" cy="116" r="10" fill="#f25d70"/>
+      <circle cx="230" cy="116" r="10" fill="#417ee6"/>
+      <circle cx="262" cy="116" r="10" fill="#e3f0ff"/>
+      <circle cx="584" cy="116" r="10" fill="#182130"/>
+      <circle cx="616" cy="116" r="10" fill="#f25d70"/>
+      <circle cx="648" cy="116" r="10" fill="#417ee6"/>
+      <circle cx="680" cy="116" r="10" fill="#e3f0ff"/>
+    </g>
+    <circle cx="198" cy="116" r="16" fill="none" stroke="#a0dfff" stroke-width="2.5"/>
+    <rect x="57" y="144" width="332" height="78" rx="3" fill="#f1f6fd"/>
+    <rect x="475" y="144" width="332" height="78" rx="3" fill="#f1f6fd"/>
+    <rect x="479" y="148" width="324" height="70" rx="1" fill="none" stroke="#2565c7" stroke-width="2" stroke-dasharray="6 4"/>
+    <g fill="#d5ecff" stroke="#2565c7" stroke-width="1.5">
+      <rect x="475" y="144" width="8" height="8"/><rect x="637" y="144" width="8" height="8"/><rect x="799" y="144" width="8" height="8"/>
+      <rect x="475" y="214" width="8" height="8"/><rect x="637" y="214" width="8" height="8"/><rect x="799" y="214" width="8" height="8"/>
+    </g>
+    <path d="m 207 122 7 33 8 -11 8 11 6 -4 -8 -12 14 -2 z"
+          fill="#7fc7ff" stroke="#13223c" stroke-width="2" stroke-linejoin="round"/>
+  </g>
+</svg>

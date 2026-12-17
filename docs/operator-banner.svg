@@ -1,0 +1,93 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="380" viewBox="0 0 1280 380" role="img" aria-labelledby="title desc">
+  <title id="title">From chat to your Windows apps</title>
+  <desc id="desc">An original graphite and electric-blue illustration of a chat window sending commands to a selected Windows application.</desc>
+  <defs>
+    <linearGradient id="background" x2="1" y2="1">
+      <stop stop-color="#0b0e15"/>
+      <stop offset="1" stop-color="#17263c"/>
+    </linearGradient>
+    <linearGradient id="panel" x2="0" y2="1">
+      <stop stop-color="#1a2840"/>
+      <stop offset="1" stop-color="#101726"/>
+    </linearGradient>
+    <linearGradient id="blue" x2="1" y2="1">
+      <stop stop-color="#96e7ff"/>
+      <stop offset="1" stop-color="#518fff"/>
+    </linearGradient>
+    <radialGradient id="halo" cx="73%" cy="52%" r="60%">
+      <stop stop-color="#2666cb" stop-opacity=".32"/>
+      <stop offset="1" stop-color="#2666cb" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
+      <path d="M 24 0 H 0 V 24" fill="none" stroke="#97bbff" stroke-opacity=".13"/>
+    </pattern>
+    <clipPath id="frame">
+      <rect width="1280" height="380" rx="28"/>
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#frame)">
+    <rect width="1280" height="380" fill="url(#background)"/>
+    <rect x="460" width="820" height="380" fill="url(#halo)"/>
+    <rect x="620" width="660" height="380" fill="url(#grid)"/>
+    <path d="M 0 346 H 121 L 143 324 H 264 L 286 346 H 492 M 1280 45 H 1182 L 1156 71 H 1068"
+          fill="none" stroke="#3e5d8d" stroke-width="1.5" opacity=".65"/>
+    <path d="M 584 56 V 324" stroke="#395375" stroke-opacity=".55"/>
+
+    <g font-family="Segoe UI, Arial, sans-serif">
+      <path d="M 64 92 h 42" stroke="url(#blue)" stroke-width="5" stroke-linecap="round"/>
+      <text x="64" y="174" fill="#f1f5ff" font-size="78" font-weight="650" letter-spacing="-3">From chat</text>
+      <text x="64" y="257" fill="url(#blue)" font-size="78" font-weight="650" letter-spacing="-3">to your apps.</text>
+    </g>
+
+    <g fill="none" stroke-linejoin="round">
+      <path d="M 799 207 H 854 Q 861 207 866 200 L 889 177 Q 894 171 904 171 H 946"
+            stroke="#173b81" stroke-width="21"/>
+      <path d="M 799 207 H 854 Q 861 207 866 200 L 889 177 Q 894 171 904 171 H 946"
+            stroke="url(#blue)" stroke-width="3"/>
+      <path d="m 934 163 10 8 -10 8" stroke="#9adfff" stroke-width="3" stroke-linecap="round"/>
+      <path d="M 816 235 H 873 L 897 259 H 943 M 813 181 H 849 L 871 158 H 923"
+            stroke="#5488de" stroke-width="1.5" stroke-dasharray="3 6" opacity=".7"/>
+    </g>
+    <circle cx="874" cy="193" r="13" fill="#193d78" stroke="#8bdcff" stroke-width="1.5"/>
+    <circle cx="874" cy="193" r="4" fill="#9ee9ff"/>
+
+    <g>
+      <rect x="637" y="119" width="177" height="155" rx="21" fill="url(#panel)" stroke="#4e6a9c" stroke-width="2"/>
+      <rect x="650" y="130" width="151" height="23" rx="11.5" fill="#273957"/>
+      <circle cx="664" cy="141.5" r="3" fill="#70b7ff"/>
+      <circle cx="676" cy="141.5" r="3" fill="#6f89b4"/>
+      <path d="M 666 172 h 81 a 10 10 0 0 1 10 10 v 14 a 10 10 0 0 1 -10 10 h -65 l -13 10 v -10 h -3
+               a 10 10 0 0 1 -10 -10 v -14 a 10 10 0 0 1 10 -10 z" fill="#2b4b79"/>
+      <path d="M 678 186 h 52 M 678 195 h 28" stroke="#c1e1ff" stroke-width="3" stroke-linecap="round"/>
+      <path d="M 714 221 h 68 a 8 8 0 0 1 8 8 v 12 a 8 8 0 0 1 -8 8 h -3 v 8 l -12 -8 h -53
+               a 8 8 0 0 1 -8 -8 v -12 a 8 8 0 0 1 8 -8 z" fill="#2871de"/>
+      <path d="M 718 235 h 47" stroke="#e4f6ff" stroke-width="3" stroke-linecap="round"/>
+    </g>
+
+    <g>
+      <rect x="976" y="56" width="233" height="218" rx="22" fill="#152034" stroke="#446394" stroke-width="2"/>
+      <path d="M 998 82 h 172" stroke="#35527f" stroke-width="9" stroke-linecap="round"/>
+      <rect x="942" y="88" width="241" height="220" rx="24" fill="url(#panel)" stroke="#73b7ff" stroke-width="2"/>
+      <path d="M 943 130 H 1182" stroke="#3f5e8e" stroke-width="1.5"/>
+      <circle cx="963" cy="110" r="3.5" fill="#91deff"/>
+      <circle cx="976" cy="110" r="3.5" fill="#7492bd"/>
+      <circle cx="989" cy="110" r="3.5" fill="#7492bd"/>
+      <rect x="961" y="147" width="203" height="138" rx="12" fill="#0e1524" stroke="#314765"/>
+      <rect x="974" y="159" width="26" height="113" rx="6" fill="#253654"/>
+      <path d="M 981 170 h 11 m -11 15 h 11 m -11 15 h 11" stroke="#86aff0" stroke-width="3" stroke-linecap="round"/>
+      <rect x="1011" y="159" width="139" height="66" rx="6" fill="#202f4b"/>
+      <path d="m 1023 207 28 -22 21 13 26 -16 35 25" stroke="#6099ff" stroke-width="3" fill="none" stroke-linecap="round"/>
+      <rect x="1011" y="237" width="88" height="8" rx="4" fill="#476491"/>
+      <rect x="1011" y="253" width="65" height="8" rx="4" fill="#354e78"/>
+      <path d="M 1105 230 L 1109 277 L 1121 265 L 1132 284 L 1141 279 L 1130 260 L 1147 257 Z"
+            fill="#a3e6ff" stroke="#142341" stroke-width="3" stroke-linejoin="round"/>
+    </g>
+
+    <g fill="#a9c4f0" font-family="Segoe UI, Arial, sans-serif" font-size="21" font-weight="600">
+      <text x="725" y="333" text-anchor="middle">ChatGPT</text>
+      <text x="1062" y="345" text-anchor="middle">Windows apps</text>
+    </g>
+  </g>
+  <rect x="1" y="1" width="1278" height="378" rx="27" fill="none" stroke="#425778" stroke-width="2"/>
+</svg>

@@ -2,6 +2,8 @@
 
 Build from a fresh checkout containing only the files in the release manifest. Download the pinned Windows x64 CPython 3.15 dependency wheels from their package index. Generate `requirements.lock` and `THIRD-PARTY.md` with `tools/lock_wheels.py`. Review changed declared licences before accepting a new lock. The distribution uses hash-pinned dependencies fetched from PyPI and ships no dependency wheels or tunnel binary.
 
+To rebuild the published RC3 ZIP, use tag `v0.1.0rc3`. The SVG illustrations on `main` are GitHub documentation assets outside the RC3 installer manifest. For a future installer bundle, review any illustrations and README links together with its manifest before packaging.
+
 On Windows, run `python -E -s -B tests/test_operator.py` and `python -E -s -B src/diagnose.py --smoke`. Run one real multi-call workflow through regular ChatGPT using the extracted installer and a harmless supported application. Check discovery, launch, focus and vision, mouse or keyboard input, fresh visual verification and cleanup. Test stale frames, scope denial, expiry, stop, takeover and release. Exercise clean install, repair, rollback and uninstall, keeping settings and unrelated runtime files on the appropriate paths.
 
 For a release that enables trusted-app access, use the installed build through the regular ChatGPT MCP connection. Verify that a signed grant covers the same approved app across separate leases, that another connection or app cannot use it, and that expiry, revocation, a changed executable, physical takeover and a latched stop all block further input. Use the existing supported MCP connection for desktop or mobile ChatGPT. A separate phone demonstration is optional. Record mobile availability and any mobile workflow actually exercised.

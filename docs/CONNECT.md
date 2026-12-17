@@ -27,13 +27,13 @@ Saved app permissions also support attended sessions. When ChatGPT requests atte
 
 ## 4. Use Windows Operator in ChatGPT
 
-Keep Setup open and its private connection running, with Windows signed in and unlocked. Open a regular ChatGPT conversation and select your Windows Operator plugin with `@`.
+Keep Setup open and its private connection running, with Windows signed in and unlocked. Open a regular ChatGPT conversation and select your Windows Operator plugin with `@`. RC3’s Paint workflow used Instant in the web client. Your account, workspace, and model determine tool availability and usage limits.
 
 > Use standing approval for Paint. Open a blank window, select a colour from the toolbar, and check the result with a fresh capture. Leave the canvas blank and release control.
 
 Windows Operator creates a short lease for the selected app each time. A valid standing grant lets ChatGPT request that lease without a new Windows confirmation. ChatGPT may still ask you to confirm a tool action in the conversation.
 
-For precise requests, ask ChatGPT to discover the app, acquire it, launch or bind its window, and verify the result in a fresh capture. At the end, ask it to release the lease and check that `status` reports `active: false`. [Examples and validation](../README.md#try-it-in-chatgpt)
+For precise requests, ask ChatGPT to discover the app, acquire it, launch or bind its window, and verify the result in a fresh capture. At the end, ask it to release the lease and check that `status` reports `active: false`. [Examples and validation](../README.md#verified-paint-demonstration)
 
 ## Mobile and away-from-PC use
 
