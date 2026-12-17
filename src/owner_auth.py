@@ -64,6 +64,10 @@ class OwnerTokenVerifier:
         self.get_key = get_key
         self.limit = anyio.CapacityLimiter(4)
 
+    @property
+    def binding(self):
+        return self.owner.binding
+
     def auth_settings(self):
         return AuthSettings(issuer_url=self.owner.issuer, resource_server_url=self.owner.resource,
                             validate_token_resource=True, required_scopes=[SCOPE])

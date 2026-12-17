@@ -13,6 +13,7 @@ import argparse
 import json
 from pathlib import Path
 from secrets import token_hex
+import socket
 import subprocess
 import tempfile
 import threading
@@ -82,7 +83,7 @@ class Sessions:
     def acquire(self, app, *, approval="attended", connection=None):
         standing = approval == "standing"
         if standing and (self.verifier is None or connection is None
-                         or connection[0] != self.verifier.owner.binding or connection[1] <= time.time()):
+                         or connection[0] != self.verifier.binding or connection[1] <= time.time()):
             raise Rejected("verified_owner_connection_required")
         binding = connection[0] if standing else None
         record = None
@@ -106,7 +107,8 @@ class Sessions:
                 return True
             if self.verifier is not None and not self.verifier.current():
                 return True
-            if standing and (connection[1] <= time.time() or self.standing.current(app, grant, binding) != record):
+            if standing and (connection[1] <= time.time() or self.verifier.binding != binding
+                             or self.standing.current(app, grant, binding) != record):
                 return True
             try:
                 return self.control.read() != (revision, False) or not self.settings_match(settings)
@@ -221,12 +223,13 @@ def render(response):
     return content
 
 
-def application_operations(session, *, verifier=None, port=8000):
+def application_operations(session, *, verifier=None, provider=None, port=8000):
     if verifier is None:
         mcp = FastMCP("Windows Operator")
     else:
         mcp = FastMCP("Windows Operator", host="127.0.0.1", port=port, stateless_http=True, json_response=True,
-                      max_request_body_size=65536, auth=verifier.auth_settings(), token_verifier=verifier)
+                      max_request_body_size=65536, auth=verifier.auth_settings(),
+                      auth_server_provider=provider, token_verifier=verifier if provider is None else None)
     observe = ToolAnnotations(readOnlyHint=True, openWorldHint=False)
     mutate = ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False)
 
@@ -326,10 +329,13 @@ def application_operations(session, *, verifier=None, port=8000):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--settings", type=Path, default=app_root() / "settings.json")
-    parser.add_argument("--owner-auth", type=Path, help="Local enrolment file for owner-authenticated loopback HTTP MCP.")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--owner-auth", type=Path, help="Local enrolment file for owner-authenticated loopback HTTP MCP.")
+    modes.add_argument("--pairing-profile", type=Path, help="Setup's local single-owner pairing profile.")
     parser.add_argument("--port", type=int, default=8000, help="Loopback port for HTTP MCP.")
+    parser.add_argument("--bound-file", type=Path, help=argparse.SUPPRESS)
     args = parser.parse_args()
-    verifier = None
+    verifier = provider = None
     if args.owner_auth:
         from owner_auth import OwnerTokenVerifier
 
@@ -337,16 +343,35 @@ def main():
             parser.error("Choose a loopback port between 1024 and 65535.")
         verifier = OwnerTokenVerifier(args.owner_auth)
     with exclusive(args.settings.parent / "server.lock"), tempfile.TemporaryDirectory(prefix="window-operator-") as workspace:
+        if args.pairing_profile:
+            from local_pairing import LocalPairing
+
+            with args.pairing_profile.open("rb") as stream:
+                profile = json.loads(stream.read(1024))
+            if (not isinstance(profile, dict) or set(profile) != {"tunnel", "arm"}
+                    or type(profile["tunnel"]) is not str or type(profile["arm"]) is not bool
+                    or not 1024 <= args.port <= 65535):
+                parser.error("Invalid local pairing profile.")
+            provider = verifier = LocalPairing(ControlState(args.settings.parent), profile["tunnel"],
+                                               port=args.port, arm=profile["arm"])
         session = Sessions(args.settings, Path(workspace), verifier=verifier)
         try:
-            mcp = application_operations(session, verifier=verifier, port=args.port)
+            mcp = application_operations(session, verifier=verifier, provider=provider, port=args.port)
             if verifier is None:
                 mcp.run(transport="stdio")
             else:
                 import uvicorn
 
-                uvicorn.run(mcp.streamable_http_app(), host="127.0.0.1", port=args.port,
-                            proxy_headers=False, access_log=False)
+                app = provider.http_app(mcp) if provider else mcp.streamable_http_app()
+                config = uvicorn.Config(app, host="127.0.0.1", port=args.port,
+                                        proxy_headers=False, access_log=False)
+                with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
+                    listener.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+                    listener.bind(("127.0.0.1", args.port))
+                    listener.listen()
+                    if args.bound_file is not None:
+                        args.bound_file.touch(exist_ok=False)
+                    uvicorn.Server(config).run(sockets=[listener])
         finally:
             session.stop()
 

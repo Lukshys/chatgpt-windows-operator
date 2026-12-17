@@ -1,6 +1,7 @@
 """Per-user permissions and opt-in regular ChatGPT private connection."""
 
 import argparse
+from contextlib import ExitStack, closing
 from hashlib import file_digest, sha256
 import json
 import os
@@ -12,8 +13,9 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import tkinter as tk
-from tkinter import filedialog, messagebox, ttk
+from tkinter import filedialog, messagebox, simpledialog, ttk
 from urllib.request import ProxyHandler, build_opener
 import webbrowser
 
@@ -24,6 +26,7 @@ import win32job
 
 from catalog import InstalledApplicationCatalog, app_fingerprint
 from control_state import ControlState
+from local_pairing import LocalPairing, TUNNEL, listener_port
 from settings import SCOPES, app_root, authorised, exclusive, identity_matches, load, save
 from standing_grants import StandingGrants
 
@@ -75,63 +78,112 @@ def approved_executable(path):
         return file_digest(file, "sha256").hexdigest() == CLIENT_HASH
 
 
-def ready(url_file):
+def tunnel_state(url_file):
     try:
         url = url_file.read_text(encoding="utf-8").strip()
         if not re.fullmatch(r"http://127\.0\.0\.1:[0-9]{1,5}", url):
-            return False
+            return "waiting"
         with LOOPBACK.open(url + "/readyz", timeout=1) as response:
-            return response.status == 200
-    except (OSError, ValueError):
-        return False
+            if response.status != 200:
+                return "waiting"
+        with LOOPBACK.open(url + "/health/control-plane", timeout=1) as response:
+            observation = json.loads(response.read(8192))
+        if observation.get("schema_version") == 1:
+            details = observation.get("details", {})
+            if observation.get("status") == "degraded" and details.get("http_status") in {401, 403}:
+                return "rejected"
+            if observation.get("status") == "ok" and details.get("last_success"):
+                return "ready"
+    except (OSError, ValueError, AttributeError):
+        pass
+    return "waiting"
 
 
-def run_tunnel(root, connection, stopped, status):
+def job_child(stack, job, command, options):
+    child = subprocess.Popen(command, **options)
+
+    def close():
+        if child.poll() is None:
+            child.terminate()
+        child.wait(timeout=5)
+
+    stack.callback(close)
+    handle = win32api.OpenProcess(0x0100 | 0x0001, False, child.pid)
+    try:
+        win32job.AssignProcessToJobObject(job, handle)
+    finally:
+        handle.Close()
+    return child
+
+
+def run_tunnel(root, connection, stopped, status, *, paired=False, arm=False):
     try:
         executable = Path(connection["executable"])
-        with exclusive(root / "tunnel.lock"), tempfile.TemporaryDirectory(prefix="operator-private-connection-") as tmp:
+        with ExitStack() as stack:
+            stack.enter_context(exclusive(root / "tunnel.lock"))
+            tmp = stack.enter_context(tempfile.TemporaryDirectory(prefix="operator-private-connection-"))
             if not approved_executable(executable):
                 raise RuntimeError("Verified companion required")
             health = Path(tmp) / "health.url"
-            environment = {name: value for name, value in os.environ.items() if name.upper() in SYSTEM_ENV}
-            command = (f'"{Path(sys.executable).as_posix()}" -E -s -B "{(HERE / "server.py").as_posix()}" '
-                       f'--settings "{(root / "settings.json").as_posix()}"')
-            environment.update(CONTROL_PLANE_API_KEY=connection["key"], CONTROL_PLANE_TUNNEL_ID=connection["id"],
-                               MCP_COMMAND=command, MCP_STDIO_FAILURE_POLICY="exit", HEALTH_LISTEN_ADDR="127.0.0.1:0",
-                               HEALTH_URL_FILE=str(health))
-            options = dict(env=environment, cwd=tmp, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+            local_env = {name: value for name, value in os.environ.items() if name.upper() in SYSTEM_ENV}
+            options = dict(cwd=tmp, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                            stderr=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW)
-            preflight = subprocess.run([executable, "doctor"], **options, timeout=15)
-            if preflight.returncode or stopped.is_set():
-                raise RuntimeError("Tunnel preflight needs attention")
             job = win32job.CreateJobObject(None, "")
-            try:
-                info = win32job.QueryInformationJobObject(job, win32job.JobObjectExtendedLimitInformation)
-                info["BasicLimitInformation"]["LimitFlags"] |= win32job.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
-                win32job.SetInformationJobObject(job, win32job.JobObjectExtendedLimitInformation, info)
-                child = subprocess.Popen([executable, "run"], **options)
-                environment.clear()
-                try:
-                    access = 0x0100 | 0x0001
-                    handle = win32api.OpenProcess(access, False, child.pid)
-                    try:
-                        win32job.AssignProcessToJobObject(job, handle)
-                    finally:
-                        handle.Close()
-                    while child.poll() is None and not stopped.wait(0.4):
-                        status[0] = ("Private runtime ready. Finish connection in ChatGPT Plugins." if ready(health) else
-                                     "Waiting for the private runtime. Check your key and workspace if this persists.")
-                finally:
-                    if child.poll() is None:
-                        win32job.TerminateJobObject(job, 0)
-                        if child.poll() is None:
-                            child.terminate()
-                    child.wait(timeout=5)
-            finally:
-                job.Close()
-            status[0] = "Private connection stopped."
+            stack.callback(job.Close)
+            info = win32job.QueryInformationJobObject(job, win32job.JobObjectExtendedLimitInformation)
+            info["BasicLimitInformation"]["LimitFlags"] |= win32job.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+            win32job.SetInformationJobObject(job, win32job.JobObjectExtendedLimitInformation, info)
+            local = None
+            if paired:
+                profile = Path(tmp) / "pairing.json"
+                port = listener_port(ControlState(root))
+                bound = Path(tmp) / "pairing-bound"
+                save(profile, {"tunnel": connection["id"], "arm": arm})
+                local = job_child(stack, job, [sys.executable, "-E", "-s", "-B", HERE / "server.py",
+                                               "--settings", root / "settings.json", "--pairing-profile",
+                                               profile, "--port", str(port), "--bound-file", bound],
+                                  {**options, "env": local_env})
+                deadline = time.monotonic() + 8
+                while not bound.is_file():
+                    if local.poll() is not None or time.monotonic() >= deadline or stopped.wait(0.1):
+                        raise RuntimeError("Paired worker did not bind its loopback port")
+                upstream = {"MCP_SERVER_URL": f"http://127.0.0.1:{port}/mcp",
+                            "MCP_STARTUP_WAIT_TIMEOUT": "5s", "HARPOON_ALLOW_PLAINTEXT_HTTP": "true"}
+            else:
+                command = (f'"{Path(sys.executable).as_posix()}" -E -s -B "{(HERE / "server.py").as_posix()}" '
+                           f'--settings "{(root / "settings.json").as_posix()}"')
+                upstream = {"MCP_COMMAND": command, "MCP_STDIO_FAILURE_POLICY": "exit"}
+            environment = {**local_env, **upstream, "CONTROL_PLANE_API_KEY": connection["key"],
+                           "CONTROL_PLANE_TUNNEL_ID": connection["id"], "HEALTH_LISTEN_ADDR": "127.0.0.1:0",
+                           "HEALTH_URL_FILE": str(health)}
+            options["env"] = environment
+            preflight = subprocess.run([executable, "doctor"], **options, timeout=15)
+            if preflight.returncode or stopped.is_set() or (local and local.poll() is not None):
+                raise RuntimeError("Tunnel preflight needs attention")
+            tunnel = job_child(stack, job, [executable, "run"], options)
+            environment.clear()
+            while tunnel.poll() is None and (local is None or local.poll() is None) and not stopped.wait(0.4):
+                state = tunnel_state(health)
+                if state == "ready":
+                    status[0] = ("Ready for one local ChatGPT pairing." if arm else "Private connection ready.")
+                elif state == "rejected":
+                    status[0] = "OpenAI rejected the tunnel credential. Verify the runtime key and tunnel access."
+                else:
+                    status[0] = "Waiting for the private connection."
+        status[0] = "Private connection stopped."
     except (OSError, RuntimeError, ValueError, KeyError, subprocess.SubprocessError, pywintypes.error):
         status[0] = "Connection unavailable. Verify the official client, private tunnel, key and workspace."
+
+
+def current_pairing(control):
+    with closing(control.connect()) as db:
+        if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='owner_pair'").fetchone():
+            return None
+        row = db.execute("SELECT resource FROM owner_pair WHERE id = 1").fetchone()
+    if row is None:
+        return None
+    tunnel = row[0].removeprefix("https://api.openai.com/v1/mcp/")
+    return LocalPairing(control, tunnel) if TUNNEL.fullmatch(tunnel) else None
 
 
 def app_permissions(ui, panel, settings_path, discover, standing):
@@ -271,6 +323,42 @@ def app_permissions(ui, panel, settings_path, discover, standing):
         render()
         state.set("Permissions saved. Active sessions are revoked when permissions change.")
 
+    def trust_selected():
+        ref = choice()
+        if not ref or ref not in catalog:
+            return
+        try:
+            grant = authorised(load(settings_path), catalog).get(ref)
+            pair = current_pairing(standing.control)
+            binding = pair.binding if pair else None
+            if not binding or not identity_matches(catalog[ref], grant):
+                messagebox.showinfo("Trusted app", "Pair ChatGPT and save this app's permissions first.", parent=ui)
+                return
+            scopes = ", ".join({"pointer": "mouse"}.get(key, key) for key in SCOPES if grant[key])
+            days = simpledialog.askinteger("Trust application",
+                                           f"Allow paired ChatGPT to use {catalog[ref]['Name']} ({scopes}) without "
+                                           "another Windows prompt. For how many days?", initialvalue=7,
+                                           minvalue=1, maxvalue=30, parent=ui)
+            if days is not None:
+                standing.issue(ref, grant, binding, days)
+                state.set("Standing access saved for the paired connection.")
+        except (OSError, ValueError, sqlite3.Error, pywintypes.error):
+            messagebox.showerror("Trusted app", "Standing access could not be saved.", parent=ui)
+
+    def revoke_selected():
+        ref = choice()
+        if ref is None:
+            return
+        try:
+            standing.revoke(ref)
+            state.set("Standing access revoked for this app.")
+        except sqlite3.Error:
+            messagebox.showerror("Trusted app", "Standing access could not be revoked.", parent=ui)
+
+    trust = ttk.Frame(listing)
+    trust.pack(fill="x")
+    ttk.Button(trust, text="Trust selected app", command=trust_selected).pack(side="left")
+    ttk.Button(trust, text="Revoke app trust", command=revoke_selected).pack(side="left", padx=5)
     allow = ttk.Button(options, text="Save app permissions", command=save_selected)
     allow.pack(side="left", padx=6)
     ttk.Button(controls, text="Refresh installed apps", command=refresh).pack(side="right")
@@ -285,7 +373,7 @@ def interface(root, discover=None):
     control = ControlState(root)
     ui = tk.Tk()
     ui.title("Windows Operator Setup")
-    ui.minsize(640, 730)
+    ui.minsize(685, 775)
     panel = ttk.Frame(ui, padding=16)
     panel.pack(fill="both", expand=True)
     settings_path = root / "settings.json"
@@ -315,7 +403,7 @@ def interface(root, discover=None):
     private = tk.BooleanVar(value=False)
     ttk.Checkbutton(panel, text="This connection is private and restricted to me.", variable=private).pack(anchor="w")
 
-    def start():
+    def start(arm=False):
         nonlocal worker
         if worker and worker.is_alive():
             return
@@ -331,16 +419,21 @@ def interface(root, discover=None):
                     or not re.fullmatch(r"sk-[A-Za-z0-9_-]{20,500}", connection["key"])
                     or not approved_executable(Path(connection["executable"]))):
                 raise ValueError("Connection details incomplete")
+            known = current_pairing(control)
+            paired = arm or bool(known and known.tunnel_resource.endswith("/" + connection["id"]))
+            if paired and not TUNNEL.fullmatch(connection["id"]):
+                raise ValueError("Dedicated tunnel ID required for pairing")
             if remember.get():
                 save_connection(root, connection)
             api_key.set("")
             identity.set("")
-        except (OSError, ValueError, pywintypes.error):
+        except (OSError, ValueError, sqlite3.Error, pywintypes.error):
             messagebox.showerror("Connection details", "Choose the pinned client and enter a valid test tunnel and runtime key.", parent=ui)
             return
         stopped.clear()
         status[0] = "Starting the private connection…"
-        worker = threading.Thread(target=run_tunnel, args=(root, connection, stopped, status))
+        worker = threading.Thread(target=run_tunnel, args=(root, connection, stopped, status),
+                                  kwargs={"paired": paired, "arm": arm})
         worker.start()
 
     remember = tk.BooleanVar(value=False)
@@ -349,7 +442,8 @@ def interface(root, discover=None):
     actions.pack(fill="x", pady=5)
     ttk.Button(actions, text="Get official client", command=lambda: webbrowser.open(RELEASE)).pack(side="left")
     ttk.Button(actions, text="Start private connection", command=start).pack(side="left", padx=4)
-    ttk.Button(actions, text="Disconnect", command=stopped.set).pack(side="left")
+    ttk.Button(actions, text="Pair ChatGPT", command=lambda: start(True)).pack(side="left")
+    ttk.Button(actions, text="Disconnect", command=stopped.set).pack(side="left", padx=4)
     ttk.Button(actions, text="ChatGPT Plugins", command=lambda: webbrowser.open("https://chatgpt.com/plugins")).pack(side="right")
     ttk.Label(panel, textvariable=label, wraplength=490).pack(anchor="w")
 
@@ -416,7 +510,14 @@ def interface(root, discover=None):
 
     def forget():
         stopped.set()
-        clear_connection(root)
+        try:
+            pairing = current_pairing(control)
+            if pairing:
+                pairing.revoke()
+            clear_connection(root)
+        except (OSError, sqlite3.Error, pywintypes.error):
+            messagebox.showerror("Forget connection", "The local connection could not be removed.", parent=ui)
+            return
         identity.set("")
         api_key.set("")
         path.set("")

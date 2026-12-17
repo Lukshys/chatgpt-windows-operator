@@ -3,6 +3,7 @@
 import asyncio
 import base64
 from contextlib import closing
+from hashlib import sha256
 from io import BytesIO
 import json
 import os
@@ -15,6 +16,7 @@ import time
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
+from urllib.parse import parse_qs, urlsplit
 
 from cryptography.hazmat.primitives.asymmetric import rsa
 from httpx import ASGITransport, AsyncClient
@@ -25,8 +27,9 @@ from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from native_backend import Windows
-from connect import clear_connection, load_connection, save_connection
+from connect import clear_connection, load_connection, save_connection, tunnel_state
 from control_state import ControlState
+from local_pairing import LocalPairing
 from owner_auth import OwnerTokenVerifier, SCOPE as OWNER_SCOPE
 from catalog import app_fingerprint, app_ref, build_catalog, desktop_executable, LEGACY_FAMILIES
 from server import Sessions, application_operations
@@ -128,6 +131,21 @@ def content(result):
 
 
 class ControllerTests(unittest.TestCase):
+    def test_tunnel_readiness_requires_an_accepted_poll(self):
+        with tempfile.TemporaryDirectory() as folder:
+            marker = Path(folder) / "health.url"
+            marker.write_text("http://127.0.0.1:43210", encoding="ascii")
+            for status, details, expected in (
+                    ("ok", {}, "waiting"),
+                    ("degraded", {"http_status": 401}, "rejected"),
+                    ("ok", {"last_success": "2026-01-01T00:00:00Z"}, "ready")):
+                with self.subTest(expected=expected), patch("connect.LOOPBACK.open") as request:
+                    response = request.return_value.__enter__.return_value
+                    response.status = 200
+                    response.read.return_value = json.dumps(
+                        {"schema_version": 1, "status": status, "details": details}).encode()
+                    self.assertEqual(tunnel_state(marker), expected)
+
     def test_policy_only_accepts_exact_package_family(self):
         policy = NativePolicy(DEMO_REF, DEMO_ROW, app_fingerprint(DEMO_ROW))
         self.assertEqual(policy.apps, {DEMO: {"family": DEMO_ROW["family"]}})
@@ -582,6 +600,89 @@ class HttpOwnerTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual((await tool(http, "acquire", selected))["reason"], "emergency_stopped")
                 profile.unlink()
                 self.assertEqual((await invoke(http, token(valid))).status_code, 401)
+
+
+class LocalPairingTests(unittest.IsolatedAsyncioTestCase):
+    async def test_pair_once_restore_connection_refresh_and_revoke(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            tunnel = "tunnel_" + "a" * 32
+            prompt = Mock(return_value=True)
+            pair = LocalPairing(ControlState(root), tunnel, arm=True, consent=prompt)
+            client = model(root, verifier=pair)
+            app = pair.http_app(application_operations(client, verifier=pair, provider=pair))
+            proof = "a" * 43
+            challenge = base64.urlsafe_b64encode(sha256(proof.encode()).digest()).decode().rstrip("=")
+            callback = "https://chatgpt.com/connector/oauth/example"
+            params = {"response_type": "code", "redirect_uri": callback, "state": "test-state",
+                      "code_challenge_method": "S256", "code_challenge": challenge,
+                      "scope": "operator:control offline_access", "resource": pair.tunnel_resource}
+
+            async def call_tool(http, access, name, arguments):
+                return await http.post("/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                                                     "params": {"name": name, "arguments": arguments}},
+                                       headers={"Accept": "application/json, text/event-stream",
+                                                "Authorization": "Bearer " + access})
+
+            def result(response):
+                return json.loads(response.json()["result"]["content"][0]["text"])
+
+            async with app.router.lifespan_context(app), AsyncClient(
+                    transport=ASGITransport(app), base_url=pair.origin) as http:
+                metadata = await http.get("/.well-known/oauth-authorization-server")
+                self.assertEqual(metadata.json()["registration_endpoint"], pair.origin + "/register")
+                resource = await http.get("/.well-known/oauth-protected-resource/mcp")
+                self.assertEqual(resource.json()["authorization_servers"], [metadata.json()["issuer"]])
+                self.assertEqual(metadata.json()["issuer"], pair.origin)
+                self.assertIn("none", metadata.json()["token_endpoint_auth_methods_supported"])
+                denied = await http.get("/authorize", headers={"Host": "elsewhere.example"})
+                self.assertEqual(denied.status_code, 400)
+                registration = await http.post("/register", json={
+                    "redirect_uris": [callback], "token_endpoint_auth_method": "none",
+                    "grant_types": ["authorization_code", "refresh_token"], "response_types": ["code"]})
+                self.assertEqual(registration.status_code, 201, registration.text)
+                params["client_id"] = registration.json()["client_id"]
+                refused = await http.get("/authorize", params={**params, "resource": "https://different.example/mcp"})
+                self.assertEqual(parse_qs(urlsplit(refused.headers["location"]).query)["error"], ["access_denied"])
+                self.assertFalse(prompt.called)
+                approved = await http.get("/authorize", params=params)
+                self.assertEqual(approved.status_code, 302, approved.text)
+                redirect = parse_qs(urlsplit(approved.headers["location"]).query)
+                self.assertEqual(redirect.get("state"), ["test-state"])
+                exchange = {"grant_type": "authorization_code", "client_id": params["client_id"],
+                            "redirect_uri": callback, "code": redirect["code"][0], "code_verifier": proof}
+                wrong = await http.post("/token", data={**exchange, "code_verifier": "b" * 43})
+                self.assertEqual(wrong.status_code, 400)
+                exchanged = await http.post("/token", data=exchange)
+                self.assertEqual(exchanged.status_code, 200, exchanged.text)
+                initial = exchanged.json()
+                self.assertEqual((await http.post("/token", data=exchange)).status_code, 400)
+                scopes = {**SCOPE, "identity": app_fingerprint(DEMO_ROW)}
+                client.standing.issue(DEMO_REF, scopes, pair.binding, 1)
+                first = result(await call_tool(http, initial["access_token"], "acquire",
+                                               {"app": DEMO_REF, "approval": "standing"}))
+                self.assertEqual(first.get("approval"), "standing", first)
+                await call_tool(http, initial["access_token"], "release", {"ticket": first["ticket"]})
+
+            reconnected = LocalPairing(ControlState(root), tunnel, consent=prompt)
+            new_gate = model(root, verifier=reconnected)
+            app = reconnected.http_app(application_operations(new_gate, verifier=reconnected, provider=reconnected))
+            async with app.router.lifespan_context(app), AsyncClient(
+                    transport=ASGITransport(app), base_url=reconnected.origin) as http:
+                refresh = {"grant_type": "refresh_token", "client_id": params["client_id"],
+                           "refresh_token": initial["refresh_token"]}
+                tokens = await http.post("/token", data=refresh)
+                self.assertEqual(tokens.status_code, 200, tokens.text)
+                self.assertEqual((await http.post("/token", data=refresh)).status_code, 400)
+                second = tokens.json()["access_token"]
+                new_lease = result(await call_tool(http, second, "acquire", {"app": DEMO_REF, "approval": "standing"}))
+                self.assertEqual(new_lease.get("approval"), "standing", new_lease)
+                self.assertTrue(new_gate.native.standing)
+                prompt.assert_called_once_with()
+                await call_tool(http, second, "release", {"ticket": new_lease["ticket"]})
+                reconnected.revoke()
+                denied = await call_tool(http, second, "acquire", {"app": DEMO_REF, "approval": "standing"})
+                self.assertEqual(denied.status_code, 401)
 
 
 if __name__ == "__main__":
