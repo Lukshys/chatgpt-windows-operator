@@ -1,6 +1,21 @@
 # Validation and known limitations
 
-This is a developer preview for standard-user Windows 11 x64. The attended Paint test used regular ChatGPT web and the installed v0.1.0rc2 candidate through a private Secure MCP Tunnel. The test used the ordinary application tools and required local Windows approval.
+This is a developer preview for standard-user Windows 11 x64. RC3 acceptance used regular ChatGPT web, a private Secure MCP Tunnel and an isolated install from the candidate ZIP.
+
+## RC3 results
+
+| Check | Observed result |
+| --- | --- |
+| Pair once and trust once | The owner approved the ChatGPT pairing and one Paint grant. The local audit recorded one pairing and a single signed grant revision across three standing leases. |
+| Mouse and vision | Regular ChatGPT discovered Paint, acquired standing access, launched and bound the window, selected the red swatch with a mouse click, and verified the new selection in a fresh capture. |
+| Reconnect and keyboard | The original tunnel runtime and worker exited. A fresh ChatGPT conversation on the same linked connection used the restarted worker and reused the grant without a Windows prompt. ChatGPT pressed Ctrl+A and verified the selection border in a new capture. |
+| Cleanup | Two longer runs returned a release denial, and a subsequent status check found each lease inactive. A separate acquire-and-release check succeeded and confirmed inactive status. The blank canvas was closed without saving and the temporary connection was disconnected. |
+| Security regression tests | Automated tests cover owner and app binding, signed grant tampering, expiry and revocation, bearer refresh and replay rejection, persistent stop, stale frames, and window and input guards. Earlier native testing exercised physical takeover. |
+| Client coverage | RC3 acceptance ran on regular ChatGPT web. No phone-specific workflow was exercised. |
+
+Thirty automated tests passed. The dependency audit found no known vulnerabilities in the 31 locked dependencies at the time of testing. The isolated per-user install exercised installation, repair and removal of local settings and pairing state.
+
+## Earlier release evidence
 
 | Capability | Evidence |
 | --- | --- |
@@ -13,7 +28,7 @@ This is a developer preview for standard-user Windows 11 x64. The attended Paint
 | Third-party Windows application | Regular ChatGPT used the unmodified installed v0.1.0rc2 MCP worker to discover and control a disposable VLC copy through a separately approved app grant. It launched, bound and captured VLC, clicked the playlist toggle, verified the empty playlist in a fresh capture, then released the lease and confirmed inactive status. |
 | Native regular ChatGPT keyboard and vision | In v0.1.0rc1, an attended Notepad test verified typed synthetic text in a fresh capture, released the session, and discarded the unsaved document. In v0.1.0rc2, Notepad was discovered, launched, bound, captured and released. The hosted client stopped before typing, so this run did not re-verify keyboard input end to end. |
 | Windows takeover | Physical revocation and stale-ticket rejection were observed in an earlier native Windows run of the input backend. The candidate has automated regression coverage for cancellation, expiry and local revocation. |
-| Platform coverage | Windows 11 x64 is the initial target. Windows 10, ARM64, server desktops, elevated applications, phone-originated interaction, recurring trusted-app access and multi-user remote access are unverified. |
+| Platform coverage | Windows 11 x64 is the initial target. Windows 10, ARM64, server desktops, elevated applications and multi-user remote access remain outside the verified platform coverage. |
 
 Seventeen automated tests passed. The dependency audit found no known vulnerabilities in the RC2 lock at the time of testing.
 

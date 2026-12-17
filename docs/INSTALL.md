@@ -4,6 +4,8 @@ Extract the installer ZIP to a folder you own. Use `Get-FileHash -Algorithm SHA2
 
 **Reopen Setup** with `Settings.cmd` in the installed per-user folder under `LOCALAPPDATA/Lukshys/WindowsOperator`. Search the discovered app list, select an app, set its vision, mouse and keyboard permissions, and save. An app update can change a desktop executable's identity. Refresh the catalog and review the changed identity before granting it again. Credentials, if saved, live in the current user's Windows Credential Manager. **Check MCP** verifies discovery of locally authorised apps independently of a tunnel. **Test Calculator** is an optional diagnostic.
 
+For repeat control through regular ChatGPT, use **Pair ChatGPT** once with your private connection. Select a saved app, choose **Trust selected app** and set its expiry. Use **Revoke app trust** to end standing access or **Forget saved connection** to revoke the pairing. Apps with only saved permissions use attended sessions. [Connect regular ChatGPT](CONNECT.md)
+
 The [example settings](../examples/settings.example.json) start with no activated app grants. Setup enables no applications until you save your choices. The new catalog preserves compatible packaged grants from the first pre-release. Rolling back to v0.1.0rc1 after saving new-format grants clears its app approvals so its older schema can start safely.
 
 Some Start entries point to an intermediary launcher. When Setup finds a compatible sibling on disk, it offers a separately named **direct executable** entry. Select and verify that identity locally if you want to control the app window. Approval of a launcher does not grant control of its child processes.

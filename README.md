@@ -2,11 +2,11 @@
 
 **Give regular ChatGPT eyes and hands on the Windows applications you approve.**
 
-[Download RC2](https://github.com/Lukshys/chatgpt-windows-operator/releases/tag/v0.1.0rc2) · [Connect ChatGPT](docs/CONNECT.md) · [Use Codex locally](docs/CODEX.md) · [Security](docs/SECURITY.md)
+[Download RC3](https://github.com/Lukshys/chatgpt-windows-operator/releases/tag/v0.1.0rc3) · [Connect ChatGPT](docs/CONNECT.md) · [Use Codex locally](docs/CODEX.md) · [Security](docs/SECURITY.md)
 
-> **RC2 is an attended developer preview.** Windows asks for approval once per app session. Recurring trusted-app grants and File Explorer are deferred. Phone-originated control is unverified.
+> **RC3 is a single-owner developer preview for Windows 11 x64.** Pair a private ChatGPT connection, then choose which apps can use recurring access. Each trusted app permission has an expiry and can be revoked from Windows Setup.
 
-Windows Operator can find a supported installed application, open it, focus a window, read its interface, and interact with it using mouse and keyboard. A fresh window image lets ChatGPT check whether the action worked. One approval at the PC covers multiple scoped actions until the session ends.
+Windows Operator can find a supported installed application, open it, focus a window, read its interface, and interact with it using mouse and keyboard. A fresh window image lets ChatGPT check whether the action worked. Use attended approval for a single session or signed standing access for a trusted app.
 
 ## From a conversation to a Windows window
 
@@ -14,7 +14,7 @@ Windows Operator can find a supported installed application, open it, focus a wi
 flowchart LR
     Chat[Regular ChatGPT] --> Tunnel[Private Secure MCP Tunnel]
     Tunnel --> Operator[Windows Operator]
-    Owner[Local app approval and stop] --> Operator
+    Owner[Local pairing, app permissions and stop] --> Operator
     Operator --> App[Authorised app window]
     App -->|Fresh window image| Operator
 ```
@@ -25,8 +25,8 @@ Setup reads the Windows application catalog and shows compatible packaged and de
 
 1. Use Windows 11 x64 build 26100 or later and 64-bit Python 3.15 with Tk. Download the ZIP, verify it with `Get-FileHash -Algorithm SHA256`, extract it, and run **Install.cmd** as your normal Windows user. [Release downloads](https://github.com/Lukshys/chatgpt-windows-operator/releases)
 2. In Setup, select an installed app and save its permissions. For a first run, use a blank document or another window containing test data. [Install, update and uninstall](docs/INSTALL.md)
-3. Set up your own private Secure MCP Tunnel and add the private connection in regular ChatGPT web. Availability depends on your account and workspace. [ChatGPT connection guide](docs/CONNECT.md)
-4. Ask ChatGPT to use Windows Operator, review the local approval prompt, then check the captured result. Physical keyboard or mouse activity, the `stop` tool, and ending the connection can revoke the session. [Troubleshooting](docs/CONNECT.md#troubleshoot)
+3. Set up your own private Secure MCP Tunnel and pair regular ChatGPT web once from your Windows PC. Availability depends on your account and workspace. [ChatGPT connection guide](docs/CONNECT.md)
+4. Try the Paint example below. Use an attended session or select **Trust selected app** in Setup for recurring control. Physical takeover, the `stop` tool and ending the connection can revoke active control. [Troubleshooting](docs/CONNECT.md#troubleshoot)
 
 ![Windows Operator Setup with a searchable application catalog and separate permissions](docs/setup-preview.png)
 
@@ -44,7 +44,7 @@ Codex can use the same Windows application tools over local stdio. Regular ChatG
 
 ### Mobile and away-from-PC use
 
-RC2 uses an attended Windows desktop, including for a browser located elsewhere. You can save an app's permission settings in Setup. Starting a new app session still requires the Windows prompt. [Mobile and away-from-PC status](docs/CONNECT.md#mobile-and-away-from-pc-use)
+Trusted apps are available from the paired connection while Windows is unlocked and Operator is running. Mobile availability depends on ChatGPT client and workspace support. RC3 validation used regular ChatGPT web. [Mobile and away-from-PC status](docs/CONNECT.md#mobile-and-away-from-pc-use)
 
 ## Preview compatibility
 
@@ -55,7 +55,7 @@ RC2 uses an attended Windows desktop, including for a browser located elsewhere.
 | Separate launchers and helpers | Each window needs a supported identity of its own. A launcher's permission never extends to its child processes. |
 | File Explorer | Planned as a separately approved folder session. Explorer remains disabled in the general app catalog because its process also hosts shared Windows shell surfaces. |
 
-Elevated or protected windows fall outside the supported scope. Rendering and focus behaviour vary across apps. Mobile and unattended use remain unverified. [Compatibility and limitations](docs/VALIDATION.md)
+Elevated or protected windows fall outside the supported scope. Rendering and focus behaviour vary across apps. [Compatibility and limitations](docs/VALIDATION.md)
 
 ## Support the project
 

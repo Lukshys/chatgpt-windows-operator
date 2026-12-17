@@ -11,10 +11,10 @@ The intended client is an ordinary ChatGPT conversation in a web browser. Custom
 ## 2. Pair the Windows PC and ChatGPT
 
 1. In Windows Setup, select **Pair ChatGPT** and wait for **Ready for one local ChatGPT pairing**. Keep Setup running. Open [ChatGPT Plugins](https://chatgpt.com/plugins) in a browser on the Windows PC for this one-time step.
-2. Select **Add → Add custom MCP server**. Name it **Windows Operator**, select **Tunnel**, and choose the same private tunnel. Choose **OAuth** with discovered **Dynamic Client Registration**. Request `operator:control` and `offline_access` as default scopes. Keep the runtime key in Windows Setup.
+2. Select **Add → Add custom MCP server**. Name it **Windows Operator**, select **Tunnel**, and choose the same private tunnel. Choose **OAuth** with discovered **Dynamic Client Registration**. Leave `operator:control` enabled and add `offline_access` under **Base scopes** to allow renewal. Keep the runtime key in Windows Setup.
 3. Review the notice, create the private plugin and connect it for your account. Approve the Windows pairing prompt for the connection you just started. Pairing uses the current Windows account and an approval page on Windows loopback. It requires no additional user account.
 4. Select your app in Setup, save its permissions, then choose **Trust selected app** and set its expiry. The paired connection can request a standing session for that app while the Windows desktop is unlocked.
-5. After an ordinary connection interruption, choose **Start private connection** and use the same linked ChatGPT plugin. **Forget saved connection** revokes the link. Unlinking or revoking it requires pairing again.
+5. After an ordinary connection interruption, choose **Start private connection** and use the same linked ChatGPT plugin. To remove access, use **Forget saved connection** in Windows Setup to revoke the local pairing, then disconnect the plugin in ChatGPT. Reconnecting after revocation requires pairing again.
 
 ### Attended-only option
 
