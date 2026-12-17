@@ -2,7 +2,7 @@
   <title id="title">Illustration of RC3's verified Paint workflow</title>
   <desc id="desc">Two original drawings show the observed results. The mouse selected the red swatch. After reconnecting, Ctrl+A put a selection border around the blank canvas.</desc>
   <rect x="1" y="1" width="862" height="274" rx="19" fill="#101722" stroke="#394e71" stroke-width="2"/>
-  <g font-family="Segoe UI, Arial, sans-serif" font-weight="650" font-size="24" fill="#f2f6ff">
+  <g font-family="Segoe UI, Arial, sans-serif" font-weight="650" font-size="27" fill="#f2f6ff">
     <text x="32" y="45">Red swatch selected</text>
     <text x="452" y="45">Blank canvas selected</text>
   </g>

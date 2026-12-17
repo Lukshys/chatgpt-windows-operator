@@ -13,7 +13,7 @@
     <rect x="446" y="22" width="174" height="82" rx="13" fill="#1c2a42" stroke="#56749e"/>
     <rect x="660" y="22" width="185" height="82" rx="13" fill="#243b64" stroke="#7bb6ff"/>
   </g>
-  <g fill="#f2f6ff" font-family="Segoe UI, Arial, sans-serif" font-size="24" font-weight="650" text-anchor="middle">
+  <g fill="#f2f6ff" font-family="Segoe UI, Arial, sans-serif" font-size="27" font-weight="650" text-anchor="middle">
     <text x="105" y="71">ChatGPT</text>
     <text x="319" y="58">Secure MCP<tspan x="319" dy="27">Tunnel</tspan></text>
     <text x="533" y="58">Windows<tspan x="533" dy="27">Operator</tspan></text>

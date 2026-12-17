@@ -12,14 +12,14 @@
     </linearGradient>
     <linearGradient id="blue" x2="1" y2="1">
       <stop stop-color="#96e7ff"/>
-      <stop offset="1" stop-color="#518fff"/>
+      <stop offset="1" stop-color="#66a2ff"/>
     </linearGradient>
     <radialGradient id="halo" cx="73%" cy="52%" r="60%">
       <stop stop-color="#2666cb" stop-opacity=".32"/>
       <stop offset="1" stop-color="#2666cb" stop-opacity="0"/>
     </radialGradient>
     <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
-      <path d="M 24 0 H 0 V 24" fill="none" stroke="#97bbff" stroke-opacity=".13"/>
+      <path d="M 24 0 H 0 V 24" fill="none" stroke="#97bbff" stroke-opacity=".10"/>
     </pattern>
     <clipPath id="frame">
       <rect width="1280" height="380" rx="28"/>
