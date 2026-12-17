@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 from queue import Empty, SimpleQueue
 import re
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -24,6 +25,7 @@ import win32job
 from catalog import InstalledApplicationCatalog, app_fingerprint
 from control_state import ControlState
 from settings import SCOPES, app_root, authorised, exclusive, identity_matches, load, save
+from standing_grants import StandingGrants
 
 
 RELEASE = "https://github.com/openai/tunnel-client/releases/tag/v0.0.21"
@@ -132,7 +134,7 @@ def run_tunnel(root, connection, stopped, status):
         status[0] = "Connection unavailable. Verify the official client, private tunnel, key and workspace."
 
 
-def app_permissions(ui, panel, settings_path, discover):
+def app_permissions(ui, panel, settings_path, discover, standing):
     listing = ttk.Frame(panel)
     listing.pack(fill="both", expand=True)
     controls = ttk.Frame(listing)
@@ -250,6 +252,7 @@ def app_permissions(ui, panel, settings_path, discover):
         try:
             settings = load(settings_path)
             updated = authorised(settings, catalog)
+            previous = updated.get(ref)
             if row and enabled.get():
                 chosen = {scope: value.get() for scope, value in flags.items()}
                 if chosen["pointer"] and not chosen["vision"]:
@@ -258,9 +261,11 @@ def app_permissions(ui, panel, settings_path, discover):
                 updated[ref] = {**chosen, "identity": app_fingerprint(row)}
             else:
                 updated.pop(ref, None)
+            if previous != updated.get(ref):
+                standing.revoke(ref)
             save(settings_path, {**settings, "version": 2, "apps": updated})
             grants = updated
-        except (OSError, ValueError):
+        except (OSError, ValueError, sqlite3.Error):
             messagebox.showerror("Permissions", "The app or settings changed. Refresh and try again.", parent=ui)
             return
         render()
@@ -392,7 +397,8 @@ def interface(root, discover=None):
 
     ttk.Separator(panel).pack(fill="x", pady=10)
     ttk.Label(panel, text="Local application permissions", font=("Segoe UI", 12, "bold")).pack(anchor="w")
-    app_permissions(ui, panel, settings_path, discover or InstalledApplicationCatalog().catalog)
+    app_permissions(ui, panel, settings_path, discover or InstalledApplicationCatalog().catalog,
+                    StandingGrants(control))
 
     def check(calculator=False):
         if worker and worker.is_alive():

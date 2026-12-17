@@ -17,7 +17,7 @@ SOURCES = (
     "examples/settings.example.json", "installer/launch.py", "installer/setup.py", "requirements-tested.txt", "requirements.lock",
     "src/activity.py", "src/capture_worker.py", "src/catalog.py", "src/connect.py", "src/control_state.py", "src/diagnose.py",
     "src/native_backend.py", "src/owner_auth.py", "src/ownership.py", "src/packaged_app_launch.py", "src/server.py", "src/session.py",
-    "src/settings.py", "src/win_primitives.py", "src/window_core.py", "tests/test_operator.py",
+    "src/settings.py", "src/standing_grants.py", "src/win_primitives.py", "src/window_core.py", "tests/test_operator.py",
     "tools/lock_wheels.py", "tools/package.py",
 )
 ALLOWED_GUIDS = {"45ba127d-10a8-46ea-8ab7-56ea9078943c", "2e941141-7f97-4756-ba1d-9decde894a3d"}

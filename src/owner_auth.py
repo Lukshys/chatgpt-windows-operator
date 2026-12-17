@@ -1,12 +1,14 @@
 """Verify an explicitly enrolled OAuth owner for HTTP MCP requests."""
 
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
+from hashlib import sha256
 import json
 from pathlib import Path
 from urllib.parse import urlsplit
 
 import anyio
 import jwt
+from mcp.server.auth.middleware.auth_context import get_access_token
 from mcp.server.auth.provider import AccessToken
 from mcp.server.auth.settings import AuthSettings
 
@@ -29,6 +31,11 @@ class OwnerEnrolment:
     jwks_url: str
     subject: str
     client_id: str
+
+    @property
+    def binding(self):
+        enrolled = json.dumps(asdict(self), sort_keys=True, separators=(",", ":")).encode("ascii")
+        return sha256(b"windows-operator-owner-v1\0" + enrolled).hexdigest()
 
     @classmethod
     def load(cls, path: Path):
@@ -66,6 +73,14 @@ class OwnerTokenVerifier:
             return OwnerEnrolment.load(self.path) == self.owner
         except (OSError, ValueError):
             return False
+
+    def request_binding(self):
+        token = get_access_token()
+        if (token is None or token.subject != self.owner.subject or token.client_id != self.owner.client_id
+                or token.resource != self.owner.resource or SCOPE not in token.scopes
+                or type(token.expires_at) is not int or not self.current()):
+            return None
+        return self.owner.binding, token.expires_at
 
     async def verify_token(self, token):
         if len(token) > 8192 or not self.current():

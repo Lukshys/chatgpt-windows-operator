@@ -28,6 +28,7 @@ from catalog import InstalledApplicationCatalog
 from control_state import ControlState
 from session import NativeSession, public_reason
 from settings import app_root, authorised, exclusive, identity_matches, load
+from standing_grants import StandingGrants
 from window_core import Rejected
 
 
@@ -48,17 +49,19 @@ class CaptureRegion(BaseModel):
 
 
 class Sessions:
-    def __init__(self, settings, workspace, *, create=NativeSession, catalog=None, connection_current=None):
+    def __init__(self, settings, workspace, *, create=NativeSession, catalog=None, verifier=None):
         self.settings = settings
         self.workspace = workspace
         self.control = ControlState(settings.parent)
+        self.standing = StandingGrants(self.control)
         self.control_failed = False
         self.create = create
-        self.connection_current = connection_current
+        self.verifier = verifier
         self.catalog = catalog or InstalledApplicationCatalog().catalog
         self.lock = threading.RLock()
         self.native = None
         self.pending = False
+        self.pending_local_consent = False
         self.generation = 0
         self.retry_after = 0
 
@@ -76,7 +79,13 @@ class Sessions:
         return {"apps": sorted(apps, key=lambda item: (item["name"].casefold(), item["app"])),
                 "requires_local_app_selection": not apps}
 
-    def acquire(self, app):
+    def acquire(self, app, *, approval="attended", connection=None):
+        standing = approval == "standing"
+        if standing and (self.verifier is None or connection is None
+                         or connection[0] != self.verifier.owner.binding or connection[1] <= time.time()):
+            raise Rejected("verified_owner_connection_required")
+        binding = connection[0] if standing else None
+        record = None
         with self.lock:
             revision, stopped = self.control.read()
             if self.control_failed or stopped:
@@ -89,12 +98,15 @@ class Sessions:
             if settings["version"] == 2 and app not in settings["apps"]:
                 raise Rejected("application_disabled_in_local_settings")
             self.pending = True
+            self.pending_local_consent = not standing
             generation = self.generation
 
         def revoked():
             if self.control_failed or self.generation != generation:
                 return True
-            if self.connection_current is not None and not self.connection_current():
+            if self.verifier is not None and not self.verifier.current():
+                return True
+            if standing and (connection[1] <= time.time() or self.standing.current(app, grant, binding) != record):
                 return True
             try:
                 return self.control.read() != (revision, False) or not self.settings_match(settings)
@@ -110,18 +122,27 @@ class Sessions:
             row = catalog.get(app)
             if not identity_matches(row, grant):
                 raise Rejected("approved_application_identity_changed")
+            duration = settings["lease_seconds"]
+            if standing:
+                record = self.standing.current(app, grant, binding)
+                if record is None:
+                    raise Rejected("valid_signed_standing_grant_required")
+                duration = min(duration, int(min(record["expires"], connection[1]) - time.time()))
+                if duration <= 0:
+                    raise Rejected("standing_grant_or_connection_expired")
             if revoked():
                 raise Rejected("local_application_permission_revoked")
             folder = self.workspace / token_hex(16)
             folder.mkdir()
-            native = self.create(app, row, folder, scopes=grant,
-                                 duration=settings["lease_seconds"], revoked=revoked)
+            native = self.create(app, row, folder, scopes=grant, duration=duration, revoked=revoked, standing=standing)
             with self.lock:
                 if revoked():
                     raise Rejected("local_application_permission_revoked")
                 self.native = native
             ticket = native.acquire()
-            return {"ticket": ticket, "app": app, "lease_seconds": settings["lease_seconds"]}
+            if standing and (revoked() or not self.standing.record_lease(app, grant, binding, record)):
+                raise Rejected("standing_grant_or_audit_unavailable")
+            return {"ticket": ticket, "app": app, "lease_seconds": duration, "approval": approval}
         except BaseException:
             if native is not None:
                 native.stop()
@@ -187,7 +208,8 @@ class Sessions:
             stopped = stopped or self.control_failed
             return {"active": bool(not stopped and self.native and self.native.status()["active"]),
                     "emergency_stopped": stopped,
-                    "awaiting_local_consent": self.pending, "transport": "stdio"}
+                    "awaiting_local_consent": self.pending and self.pending_local_consent,
+                    "transport": "http" if self.verifier is not None else "stdio"}
 
 
 def render(response):
@@ -228,9 +250,12 @@ def application_operations(session, *, verifier=None, port=8000):
         return await call(session.discovery)
 
     @mcp.tool(structured_output=False, annotations=mutate)
-    async def acquire(app: App) -> list[TextContent | ImageContent]:
-        """Ask the person at Windows for one visible app-specific approval. Do not retry a declined or pending prompt."""
-        return await call(session.acquire, app)
+    async def acquire(app: App, approval: Literal["attended", "standing"] = "attended") -> list[TextContent | ImageContent]:
+        """Acquire one approved app. Standing requires an enrolled connection and a valid local signature.
+        Attended shows one local Windows prompt. Do not retry a declined or pending prompt.
+        """
+        connection = verifier.request_binding() if approval == "standing" and verifier is not None else None
+        return await call(session.acquire, app, approval=approval, connection=connection)
 
     @mcp.tool(structured_output=False, annotations=mutate)
     async def launch_app(ticket: Ticket) -> list[TextContent | ImageContent]:
@@ -312,7 +337,7 @@ def main():
             parser.error("Choose a loopback port between 1024 and 65535.")
         verifier = OwnerTokenVerifier(args.owner_auth)
     with exclusive(args.settings.parent / "server.lock"), tempfile.TemporaryDirectory(prefix="window-operator-") as workspace:
-        session = Sessions(args.settings, Path(workspace), connection_current=verifier.current if verifier else None)
+        session = Sessions(args.settings, Path(workspace), verifier=verifier)
         try:
             mcp = application_operations(session, verifier=verifier, port=args.port)
             if verifier is None:

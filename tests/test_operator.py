@@ -32,6 +32,7 @@ from catalog import app_fingerprint, app_ref, build_catalog, desktop_executable,
 from server import Sessions, application_operations
 from session import NativePolicy, NativeSession
 from settings import DEFAULT, authorised, identity_matches, load, save
+from standing_grants import StandingGrants
 from window_core import POINTER, Rejected, WindowTask, crop_capture, valid_request
 
 
@@ -48,10 +49,11 @@ SCOPE = {"vision": True, "pointer": True, "keyboard": True}
 
 
 class MockNative:
-    def __init__(self, selected, row, folder, *, scopes, duration, revoked):
+    def __init__(self, selected, row, folder, *, scopes, duration, revoked, standing=False):
         self.active = False
         self.calls = []
         self.revoked = revoked
+        self.standing = standing
         self.frame = False
         self.color = (0, 0, 0)
 
@@ -113,10 +115,10 @@ def configured(path):
     save(path, {**DEFAULT, "apps": {DEMO_REF: {**SCOPE, "identity": app_fingerprint(DEMO_ROW)}}})
 
 
-def model(path):
+def model(path, *, verifier=None):
     settings = path / "settings.json"
     configured(settings)
-    return Sessions(settings, path, create=MockNative, catalog=lambda: {DEMO_REF: DEMO_ROW,
+    return Sessions(settings, path, create=MockNative, verifier=verifier, catalog=lambda: {DEMO_REF: DEMO_ROW,
                     app_ref("package", CALCULATOR): {"Name": "Unapproved app", "AppID": CALCULATOR,
                                                      "family": CALCULATOR_FAMILY}})
 
@@ -448,6 +450,67 @@ class ProtocolTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(stopped.is_set())
 
 
+class StandingGrantTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        self.control = ControlState(self.root)
+        self.grants = StandingGrants(self.control)
+        self.binding = "a" * 64
+        self.scopes = {**SCOPE, "identity": app_fingerprint(DEMO_ROW)}
+
+    def test_grant_reuse_binds_exact_app_identity_scopes_and_verified_connection(self):
+        issued = self.grants.issue(DEMO_REF, self.scopes, self.binding, 7)
+        restarted = StandingGrants(ControlState(self.root))
+        for _ in range(2):
+            self.assertEqual(restarted.current(DEMO_REF, self.scopes, self.binding), issued)
+            self.assertTrue(restarted.record_lease(DEMO_REF, self.scopes, self.binding, issued))
+        self.assertIsNone(restarted.current("b" * 32, self.scopes, self.binding))
+        self.assertIsNone(restarted.current(DEMO_REF, self.scopes, "c" * 64))
+        self.assertIsNone(restarted.current(DEMO_REF, {**self.scopes, "identity": "d" * 64}, self.binding))
+        self.assertIsNone(restarted.current(DEMO_REF, {**self.scopes, "keyboard": False}, self.binding))
+        with closing(self.control.connect()) as db:
+            self.assertEqual(db.execute("SELECT action FROM standing_events ORDER BY id").fetchall(),
+                             [("issued",), ("leased",), ("leased",)])
+
+    def test_revocation_and_reissue_invalidate_an_existing_grant(self):
+        first = self.grants.issue(DEMO_REF, self.scopes, self.binding, 1)
+        with closing(self.control.connect()) as db:
+            original = db.execute("SELECT app, payload, signature FROM standing_grants").fetchone()
+        self.grants.revoke(DEMO_REF)
+        with closing(self.control.connect()) as db, db:
+            db.execute("INSERT INTO standing_grants VALUES (?, ?, ?)", original)
+        self.assertIsNone(self.grants.current(DEMO_REF, self.scopes, self.binding))
+        second = self.grants.issue(DEMO_REF, self.scopes, self.binding, 1)
+        self.assertNotEqual(first["revision"], second["revision"])
+        self.assertFalse(self.grants.record_lease(DEMO_REF, self.scopes, self.binding, first))
+
+    def test_persistent_emergency_stop_blocks_new_standing_leases(self):
+        grant = self.grants.issue(DEMO_REF, self.scopes, self.binding, 1)
+        self.control.stop(source="setup")
+        restarted = StandingGrants(ControlState(self.root))
+        self.assertFalse(restarted.record_lease(DEMO_REF, self.scopes, self.binding, grant))
+
+    def test_stdio_never_uses_a_standing_grant(self):
+        gate = model(self.root)
+        gate.standing.issue(DEMO_REF, self.scopes, self.binding, 1)
+        with self.assertRaisesRegex(Rejected, "verified_owner_connection_required"):
+            gate.acquire(DEMO_REF, approval="standing", connection=(self.binding, int(time.time()) + 60))
+
+    def test_unsigned_expired_and_overlong_grants_fail_closed(self):
+        with self.assertRaises(ValueError):
+            self.grants.issue(DEMO_REF, self.scopes, self.binding, 31)
+        with self.assertRaises(ValueError):
+            self.grants.issue(DEMO_REF, {**self.scopes, "desktop": True}, self.binding, 7)
+        expiry = self.grants.issue(DEMO_REF, self.scopes, self.binding, 1)["expires"]
+        with patch("standing_grants.time.time", return_value=expiry):
+            self.assertIsNone(self.grants.current(DEMO_REF, self.scopes, self.binding))
+        with closing(self.control.connect()) as db, db:
+            db.execute("UPDATE standing_grants SET signature = zeroblob(64) WHERE app = ?", (DEMO_REF,))
+        self.assertIsNone(self.grants.current(DEMO_REF, self.scopes, self.binding))
+
+
 class HttpOwnerTests(unittest.IsolatedAsyncioTestCase):
     async def test_http_tools_require_the_enrolled_oauth_owner_and_current_enrolment(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -468,11 +531,19 @@ class HttpOwnerTests(unittest.IsolatedAsyncioTestCase):
             def token(claims, *, kind="at+jwt", signing_key=key):
                 return jwt.encode(claims, signing_key, algorithm="RS256", headers={"kid": "fixture", "typ": kind})
 
-            async def invoke(http, credential):
-                return await http.post("/mcp", json=request, headers={**accept, "Authorization": "Bearer " + credential})
+            async def invoke(http, credential, message=request):
+                return await http.post("/mcp", json=message, headers={**accept, "Authorization": "Bearer " + credential})
+
+            async def tool(http, name, arguments):
+                message = {"jsonrpc": "2.0", "id": 2, "method": "tools/call",
+                           "params": {"name": name, "arguments": arguments}}
+                reply = await invoke(http, token(valid), message)
+                self.assertEqual(reply.status_code, 200, reply.text)
+                return json.loads(reply.json()["result"]["content"][0]["text"])
 
             self.assertIsNotNone(await verifier.verify_token(token(valid)))
-            app = application_operations(model(root), verifier=verifier).streamable_http_app()
+            gate = model(root, verifier=verifier)
+            app = application_operations(gate, verifier=verifier).streamable_http_app()
             async with app.router.lifespan_context(app), AsyncClient(
                     transport=ASGITransport(app), base_url="http://127.0.0.1:8000") as http:
                 anonymous = await http.post("/mcp", json=request, headers=accept)
@@ -492,6 +563,23 @@ class HttpOwnerTests(unittest.IsolatedAsyncioTestCase):
                 permitted = await invoke(http, token(valid))
                 self.assertEqual(permitted.status_code, 200, permitted.text)
                 self.assertIn("acquire", {entry["name"] for entry in permitted.json()["result"]["tools"]})
+                selected = {"app": DEMO_REF, "approval": "standing"}
+                self.assertEqual((await tool(http, "acquire", selected))["reason"], "valid_signed_standing_grant_required")
+                saved = {**SCOPE, "identity": app_fingerprint(DEMO_ROW)}
+                gate.standing.issue(DEMO_REF, saved, verifier.owner.binding, 1)
+                gate.retry_after = 0
+                for _ in range(2):
+                    lease = await tool(http, "acquire", selected)
+                    self.assertEqual(lease["approval"], "standing")
+                    self.assertTrue(gate.native.standing)
+                    await tool(http, "release", {"ticket": lease["ticket"]})
+                lease = await tool(http, "acquire", selected)
+                gate.standing.revoke(DEMO_REF)
+                denied = await tool(http, "list_windows", {"ticket": lease["ticket"]})
+                self.assertEqual(denied["reason"], "native_session_denied")
+                await tool(http, "stop", {})
+                gate.standing.issue(DEMO_REF, saved, verifier.owner.binding, 1)
+                self.assertEqual((await tool(http, "acquire", selected))["reason"], "emergency_stopped")
                 profile.unlink()
                 self.assertEqual((await invoke(http, token(valid))).status_code, 401)
 

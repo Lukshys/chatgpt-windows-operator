@@ -36,7 +36,8 @@ def ordinary_operator_token():
 
 
 class NativePolicy:
-    def __init__(self, selected, row, fingerprint, operations=OPERATIONS - {"inspect"}):
+    def __init__(self, selected, row, fingerprint, operations=OPERATIONS - {"inspect"}, *, mode="together"):
+        self.mode = mode
         self.expires = 0.0
         self.operations = operations
         app = row["AppID"]
@@ -47,7 +48,7 @@ class NativePolicy:
         self.catalog = {selected: {"Name": label, "AppID": app}}
 
     def get(self, grant_id, mode):
-        if grant_id != "local-application-session" or mode != "together" or time.time() >= self.expires:
+        if grant_id != "local-application-session" or mode != self.mode or time.time() >= self.expires:
             raise Rejected("local_application_grant_unavailable")
         return {"apps": self.apps, "expires": self.expires, "allow_takeover": True,
                 "operations": self.operations}
@@ -88,13 +89,14 @@ class ExclusiveSession:
 
 
 class NativeSession:
-    def __init__(self, selected, row, workspace, *, scopes, duration, revoked):
+    def __init__(self, selected, row, workspace, *, scopes, duration, revoked, standing=False):
         if not ordinary_operator_token():
             raise Rejected("standard_interactive_windows_token_required")
         self.observer = WindowsOwnership()
         self.epoch = self.observer.desktop()
         self.revoked = revoked
         self.approved_row, self.approved_scopes = row, scopes
+        self.mode = "standing" if standing else "together"
         operations = {"discover", "launch", "windows", "bind", "focus", "switch"}
         if scopes["vision"]:
             operations.add("capture")
@@ -104,12 +106,13 @@ class NativeSession:
             operations.update({"type", "keys"})
         if app_fingerprint(row) != scopes["identity"]:
             raise Rejected("approved_application_identity_changed")
-        self.policy = NativePolicy(selected, row, scopes["identity"], operations)
+        self.policy = NativePolicy(selected, row, scopes["identity"], operations, mode=self.mode)
         labels = ["start and focus"]
         labels.extend(label for name, label in (("vision", "window vision"), ("pointer", "mouse"),
                                                 ("keyboard", "keyboard")) if scopes[name])
         self.verify_desktop()
-        approve_on_desktop(row["Name"], row.get("path", row["AppID"]), labels, duration)
+        if not standing:
+            approve_on_desktop(row["Name"], row.get("path", row["AppID"]), labels, duration)
         if app_fingerprint(row) != scopes["identity"]:
             raise Rejected("approved_application_identity_changed")
         self.verify_desktop()
@@ -172,7 +175,7 @@ class NativeSession:
             try:
                 self.task.activity = Activity(deliberate_mouse_override=True)
                 self.task.activity.checkpoint()
-                ticket = self.task.begin(self.lease, "local-application-session", "together", takeover=True)
+                ticket = self.task.begin(self.lease, "local-application-session", self.mode, takeover=True)
                 self.active = True
                 monitor = threading.Thread(target=self.monitor, daemon=True)
                 monitor.start()
@@ -233,8 +236,8 @@ class NativeSession:
 
     def status(self):
         return {"active": self.active and not self.stopped.is_set() and not self.revoked(),
-                "requires_local_confirmation": True,
-                "mode": "owner-approved local desktop"}
+                "requires_local_confirmation": self.mode == "together",
+                "mode": self.mode}
 
 
 def public_reason(error):
