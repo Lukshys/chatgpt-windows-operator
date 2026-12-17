@@ -1,6 +1,6 @@
 # Folder permissions and File Explorer
 
-This guide applies to the RC4 folder candidate. It uses the paired ChatGPT connection and gives folder access separately from application access.
+RC4 uses the paired ChatGPT connection and grants folder access separately from application access. Start with a small test folder containing only data you’re comfortable sending to ChatGPT.
 
 ## Approve a folder
 
@@ -25,6 +25,6 @@ The tool uses verified relative destinations. Explorer’s sidebar, address bar,
 
 Each completed request returns a local audit receipt. Interrupted operations may leave a receipt that calls for verification. Check the actual file state before repeating an interrupted write. The grants and receipts are kept in the local Operator profile.
 
-Folders must be on a fixed local drive and have ordinary, unlinked ancestors. Linked or protected paths, alternate data streams, hard-linked files, existing destinations and caller-supplied absolute paths are rejected. The candidate supports no remote delete, arbitrary command execution, executable or script transfer, cross-grant moves, or direct reads of binary contents. Use Windows itself to manage the opened apps and windows as needed.
+Folders must be on a fixed local drive and have ordinary, unlinked ancestors. Linked or protected paths, alternate data streams, hard-linked files, existing destinations and caller-supplied absolute paths are rejected. RC4 supports a limited set of file extensions. Remote deletion, arbitrary command execution, executable or script transfer, cross-grant moves, and direct reads of binary contents are outside that scope. Use Windows itself to manage the opened apps and windows as needed.
 
-[RC4 validation results](VALIDATION.md#rc4-folder-candidate-results)
+[RC4 validation results](VALIDATION.md#rc4-folder-results)

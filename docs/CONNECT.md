@@ -1,11 +1,11 @@
 # Connect regular ChatGPT
 
-Use a private connection for one owner and one Windows PC. First pair on the PC, then choose which apps can be controlled from later ChatGPT conversations. Custom MCP access depends on your ChatGPT account, workspace and role. [OpenAI’s custom MCP connection guide](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt)
+Use a private connection for one owner and one Windows PC. First pair on the PC, then choose which apps and folders can be accessed from later ChatGPT conversations. Custom MCP access depends on your ChatGPT account, workspace and role. [OpenAI’s custom MCP connection guide](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt)
 
 ## 1. Prepare an owner-only connection
 
 1. Open [Platform Tunnels](https://platform.openai.com/settings/organization/tunnels). Use a private Secure MCP Tunnel associated with the ChatGPT workspace you intend to use. Your runtime key and ChatGPT operator need **Tunnels Read + Use**. Creating a tunnel also requires **Manage**. [Tunnel permissions and workspace association](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels#permissions-and-access)
-2. Download the official Windows x64 **tunnel-client v0.0.21**, verify its archive checksum, and extract it. RC3 checks the selected `tunnel-client.exe` against that pinned build. Keep one running client for the private tunnel. [Official companion download](https://github.com/openai/tunnel-client/releases/tag/v0.0.21)
+2. Download the official Windows x64 **tunnel-client v0.0.21**, verify its archive checksum, and extract it. Setup checks the selected `tunnel-client.exe` against that pinned build. Keep one running client for the private tunnel. [Official companion download](https://github.com/openai/tunnel-client/releases/tag/v0.0.21)
 3. Open Windows Operator Setup. Use **Browse** to select the verified executable, enter the **Tunnel ID** and restricted **Runtime key**, and confirm that the connection is private. Optionally select **Save connection in Windows Credential Manager** to reuse the details after restarting Setup. The runtime key belongs in Windows Setup. Use the tunnel ID in the ChatGPT form.
 
 ## 2. Pair the Windows PC and ChatGPT
@@ -25,6 +25,10 @@ Pairing lasts up to 30 days. If you stopped the connection, select **Start priva
 
 Saved app permissions also support attended sessions. When ChatGPT requests attended approval, Windows asks once for that lease. Choose standing approval in your request to use an existing trust grant. Changes to the saved app permissions or its executable identity can require a fresh trust grant. [Security and permissions](SECURITY.md)
 
+### Approve folders separately
+
+After pairing, choose **Folder permissions…** in Setup. Select a local folder, give it an alias, choose operations and an expiry, then select **Trust folder**. In ChatGPT, use that alias. The folder tools use paths relative to it. [Folder setup and supported actions](FOLDERS.md)
+
 ## 4. Use Windows Operator in ChatGPT
 
 Keep Setup open and its private connection running, with Windows signed in and unlocked. Open a regular ChatGPT conversation and select your Windows Operator plugin with `@`. RC3’s Paint workflow used Instant in the web client. Your account, workspace, and model determine tool availability and usage limits.
@@ -39,13 +43,14 @@ For precise requests, ask ChatGPT to discover the app, acquire it, launch or bin
 
 Pair on the Windows PC through ChatGPT web. Once paired, regular ChatGPT web can reach the approved app through the private tunnel while the PC remains unlocked and Setup is connected.
 
-OpenAI documents custom MCP setup on web. On mobile, use the same linked private plugin if your ChatGPT client and workspace expose its tools. If it is missing or an action is unavailable, use ChatGPT web. RC3 used desktop web for acceptance and did not run a separate phone workflow. [OpenAI’s availability guidance](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt)
+OpenAI documents custom MCP setup on web. On mobile, use the same linked private plugin if your ChatGPT client and workspace expose its tools. If it is missing or an action is unavailable, use ChatGPT web. RC3 used desktop web for hosted acceptance. RC4’s folder tests used authenticated local MCP. A separate phone workflow was outside both acceptance runs. [OpenAI’s availability guidance](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt)
 
 ## Troubleshoot
 
 | What you see | What to do |
 | --- | --- |
-| **Add custom MCP server** is missing | Use ChatGPT web and check your account, workspace and plugin creation permissions. |
+| **Add custom MCP server** is missing | OpenAI lists full custom MCP support on ChatGPT web for Business and Enterprise/Edu, subject to role and workspace permissions. Check that your workspace allows private custom plugins. [Current availability](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt#availability-and-requirements) |
+| **Folder tools are missing after an update** | Confirm RC4 is running and the ChatGPT plugin is connected. Refresh its tool list if your workspace offers that option. If you replace the plugin, pair it locally and reapprove the desired grants. |
 | **OpenAI rejected the tunnel credential** | Check the runtime key’s expiry and Tunnels Read + Use permissions, the tunnel ID and the workspace association. Stop the connection before entering updated details. |
 | Pairing or tool discovery fails | Keep Setup open, wait for the paired connection to report ready, and confirm you selected the same private tunnel in ChatGPT. Make sure only one companion client is running for it. |
 | ChatGPT still shows an old tool list | Restart the installed connection and refresh the plugin’s tool list where available. A new conversation can help after the tool list has refreshed. |

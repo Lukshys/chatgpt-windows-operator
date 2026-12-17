@@ -15,6 +15,7 @@ SOURCES = (
     "docs/CODEX.md", "docs/CONNECT.md", "docs/INSTALL.md", "docs/RELEASE.md", "docs/SECURITY.md", "docs/VALIDATION.md",
     "docs/notepad-live.png", "docs/setup-preview.png", "docs/FOLDERS.md", "docs/operator-banner.svg",
     "docs/operator-feature-cards.svg", "docs/operator-flow.svg", "docs/paint-demo-illustration.svg",
+    "docs/operator-capabilities.svg", "docs/operator-connection.svg",
     "examples/settings.example.json", "installer/launch.py", "installer/setup.py", "requirements-tested.txt", "requirements.lock",
     "src/activity.py", "src/capture_worker.py", "src/catalog.py", "src/connect.py", "src/control_state.py", "src/diagnose.py",
     "src/folder_explorer.py", "src/folder_grants.py", "src/folder_operations.py", "src/folder_paths.py", "src/folder_setup.py",

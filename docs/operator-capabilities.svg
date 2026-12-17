@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="864" height="243" viewBox="0 0 640 180" role="img" aria-labelledby="title desc">
+  <title id="title">Windows Operator feature cards</title>
+  <desc id="desc">Four graphite and electric-blue cards for ChatGPT Instant, Windows apps, scoped folders, and standing grants.</desc>
+  <defs>
+    <linearGradient id="card" x2="0" y2="1">
+      <stop stop-color="#1b2a42"/>
+      <stop offset="1" stop-color="#111824"/>
+    </linearGradient>
+  </defs>
+  <g stroke="#445e85" stroke-width="1.25" fill="url(#card)">
+    <rect x="1" y="1" width="313" height="83" rx="15"/>
+    <rect x="326" y="1" width="313" height="83" rx="15"/>
+    <rect x="1" y="96" width="313" height="83" rx="15"/>
+    <rect x="326" y="96" width="313" height="83" rx="15"/>
+  </g>
+  <g fill="#203b62" stroke="#6ba8ff" stroke-width="1.25">
+    <rect x="16" y="15" width="55" height="55" rx="12"/>
+    <rect x="341" y="15" width="55" height="55" rx="12"/>
+    <rect x="16" y="110" width="55" height="55" rx="12"/>
+    <rect x="341" y="110" width="55" height="55" rx="12"/>
+  </g>
+  <g fill="none" stroke="#a1dcff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M30 31 Q30 27 34 27 H53 Q57 27 57 31 V47 Q57 51 53 51 H41 L34 57 V51 Q30 51 30 47 Z M35 36 H49 M35 42 H45"/>
+    <rect x="354" y="28" width="29" height="26" rx="4"/>
+    <path d="M354 35 H383 M368 42 L370 51 L373 48 L377 48 Z"/>
+    <path d="M29 148 V126 Q29 123 32 123 H39 L43 127 H56 Q59 127 59 130 V149 Q59 152 56 152 H32 Q29 152 29 148 Z"/>
+    <path d="M30 133 H58 M39 143 H49"/>
+    <path d="M368 122 L382 128 V137 Q382 147 368 154 Q354 147 354 137 V128 Z M362 138 L366 142 L375 133"/>
+  </g>
+  <g fill="#f0f6ff" font-family="Segoe UI, Arial, sans-serif" font-weight="650" font-size="26">
+    <text x="84" y="52">ChatGPT Instant</text>
+    <text x="409" y="52">Windows apps</text>
+    <text x="84" y="147">Scoped folders</text>
+    <text x="409" y="147">Standing grants</text>
+  </g>
+</svg>

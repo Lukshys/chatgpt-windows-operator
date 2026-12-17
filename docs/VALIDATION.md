@@ -2,7 +2,7 @@
 
 This is a developer preview for standard-user Windows 11 x64. RC3 acceptance used a regular ChatGPT web conversation with GPT-6 Instant, a private Secure MCP Tunnel, and an isolated install from the candidate ZIP.
 
-## RC4 folder candidate results
+## RC4 folder results
 
 | Check | Observed result |
 | --- | --- |
@@ -12,7 +12,7 @@ This is a developer preview for standard-user Windows 11 x64. RC3 acceptance use
 | Authentication and stop | Local tests rejected an unpaired or expired credential, modified grants, missing capabilities and revoked trust. An installed authenticated HTTP MCP test verified the stop latch and then rejected a revoked bearer. |
 | Installation and privacy | The ZIP installed in an isolated per-user test folder. Setup displayed the separate folder permissions controls. Uninstall removed the profile state. The dependency audit found no known vulnerabilities. The bundle passed the release allowlist and privacy scan. |
 
-The RC4 folder acceptance used the installed runtime through a local authenticated MCP fixture. Live regular ChatGPT acceptance for these new tools remains open. Windows denied creation of a symbolic-link fixture in the standard-user session. A real junction exercised the reparse-point denial.
+The RC4 folder acceptance used the installed runtime through a local authenticated MCP fixture. Hosted regular ChatGPT validation comes from RC3’s application workflow. RC4’s new folder tools were tested locally through authenticated MCP. Neither release includes a phone-specific acceptance test. Windows denied creation of a symbolic-link fixture in the standard-user session. A real junction exercised the reparse-point denial.
 
 ## RC3 results
 
@@ -48,4 +48,4 @@ Seventeen automated tests passed. The dependency audit found no known vulnerabil
 
 Catalog discovery establishes that a Windows entry exists. It does not establish that every version of an app can be launched, bound, captured and controlled. Spotify playback, Firefox and Steam navigation, and Blender control still need separate acceptance. One Blender build used a launcher with a separate console-subsystem executable, which is outside the direct GUI executable rules. A future compatibility change needs a way to bind the child GUI's exact identity without authorising consoles or inheriting the launcher's permission.
 
-File Explorer needs a separate folder permission. A local Windows probe found a native folder window and navigated it into a synthetic child folder while keeping the same window identity. Explorer capture, safe navigation from regular ChatGPT and approved document handoff still need acceptance. The candidate does not enable Explorer through the general catalog.
+Explorer remains outside the general app catalog. RC4 adds dedicated folder navigation and a bounded text preview through its separate folder tools. Explorer screen capture remains outside those tools. [RC4 folder results](#rc4-folder-results)

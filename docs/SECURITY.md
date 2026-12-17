@@ -16,7 +16,7 @@ The catalog recognises exact registered package identities and supported Windows
 
 ## Sign and revoke standing access
 
-Owner-only Secure MCP Tunnel access protects the transport. RC3 separately checks the OAuth credential for the one ChatGPT connection paired at Windows before accepting a standing grant. The private signing key and stored client registration use Windows data protection. The local profile stores token digests. Optional storage of the tunnel details uses Windows Credential Manager.
+Owner-only Secure MCP Tunnel access protects the transport. Windows Operator separately checks the OAuth credential for the one ChatGPT connection paired at Windows before accepting a standing grant. The private signing key and stored client registration use Windows data protection. The local profile stores token digests. Optional storage of the tunnel details uses Windows Credential Manager.
 
 - **Revoke app trust** ends standing access for the selected app. To remove attended access as well, disable that app and save its permissions.
 - **Forget saved connection** revokes the local pairing and removes its saved tunnel details. Disconnect the named plugin in ChatGPT too. A new pairing uses a new binding and needs new trust grants.
@@ -24,10 +24,14 @@ Owner-only Secure MCP Tunnel access protects the transport. RC3 separately check
 
 Give standing access only to the app capabilities you want to delegate. A mouse click or keypress can have consequences within an approved app, so review which apps you trust and what is open in them.
 
+## Approve folders separately
+
+An app grant and a folder grant cover different tools. A folder grant signs the root’s Windows identity, selected operations, expiry and paired connection. Folder tools use the alias and relative paths. They reject linked and protected paths and require a separate folder grant even when you already trust the app that usually opens a file. Revoke folder trust in Setup to deny future folder operations. Read operations can send your file names and supported text to the requesting client. [Folder permissions](FOLDERS.md)
+
 ## Take over and stop
 
 - Physical keyboard input, a deliberate pointer movement or a click can end the session. Window identity, input focus and pointer position are checked before dispatch. A changed desktop, lock screen or protected window can stop or block the operation.
 - **Release** ends the current lease and leaves the app open. Check the reported status when a release fails. [Known release result and recovery](CONNECT.md#troubleshoot)
-- **Emergency stop** in Setup or the MCP `stop` tool revokes active and pending control and persists across restarts and repairs. Use **Restore control** in local Windows Setup to allow new leases. Earlier tickets remain invalid. An in-flight Windows call may finish before its next cancellation check, and an open local prompt may need to be dismissed.
+- **Emergency stop** in Setup or the MCP `stop` tool revokes active and pending control and persists across restarts and repairs. Use **Restore control** in local Windows Setup to allow new leases. Earlier tickets remain invalid. An in-flight Windows call may finish before its next cancellation check, and an open local prompt may need to be dismissed. An Explorer window already visible on your desktop may need to be closed locally.
 
 The private tunnel is opt-in and outbound. The paired worker and diagnostics listen on Windows loopback. Keep lease tickets in tool calls to their issuing worker. Administrative execution, shell commands, caller-supplied launch arguments, protected Windows surfaces and remote software installation are outside the project’s control scope.
