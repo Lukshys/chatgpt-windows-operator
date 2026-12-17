@@ -43,6 +43,8 @@ Approve the Windows prompt for that app session when it appears. You should see 
 
 For precise requests, ask ChatGPT to discover the app, acquire it, launch or bind its window, and verify the result in a fresh capture. At the end, ask it to release the lease and check that `status` reports `active: false`. [Examples and validation](../README.md#verified-paint-demonstration)
 
+For an attended session with Vision, ask for `inspect_controls` on the bound window after capture. A mouse-enabled session can use `click_control` when the inspection returns a click point in that same frame. The worker checks the control and its point again before clicking. Capture a new frame to verify the result before continuing.
+
 ## Mobile and away-from-PC use
 
 Pair on the Windows PC through ChatGPT web. Once paired, regular ChatGPT web can reach the approved app through the private tunnel while the PC remains unlocked and Setup is connected.

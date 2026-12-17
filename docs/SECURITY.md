@@ -12,6 +12,8 @@ Windows Operator runs as your normal Windows user on an unlocked desktop. Setup 
 
 **Attended** access asks for one local Windows approval per session. **Standing** access uses a locally signed grant for the selected app, exact permissions, expiry and paired ChatGPT connection. A valid standing grant can be used by later conversations on the same connection. It lasts 1–30 days, subject to the pairing remaining valid. Each lease is shorter, with a default of 180 seconds and a supported range of 60–240 seconds.
 
+An attended vision session can inspect visible accessibility controls in the bound foreground window. This can share control names and automation IDs. Password controls are skipped, and editable values are outside the inspection. Clicking a control also requires mouse permission, a fresh frame, and a matching live control and click point.
+
 The catalog recognises exact registered package identities and supported Windows GUI executables. Desktop approvals pin the executable’s SHA-256. An app update can therefore require you to review the changed identity and approve it again. A launcher’s permission never extends to its child processes. ChatGPT sees the approved catalog entries. Full executable paths and other discovered apps stay in Setup.
 
 ## Sign and revoke standing access

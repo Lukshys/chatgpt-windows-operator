@@ -100,6 +100,8 @@ class NativeSession:
         operations = {"discover", "launch", "windows", "bind", "focus", "switch"}
         if scopes["vision"]:
             operations.add("capture")
+            if not standing:
+                operations.add("inspect")
         if scopes["pointer"] and scopes["vision"]:
             operations.update(POINTER)
         if scopes["keyboard"]:

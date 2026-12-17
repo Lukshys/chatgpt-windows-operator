@@ -20,7 +20,7 @@ SOURCES = (
     "src/activity.py", "src/capture_worker.py", "src/catalog.py", "src/connect.py", "src/control_state.py", "src/diagnose.py",
     "src/folder_explorer.py", "src/folder_grants.py", "src/folder_operations.py", "src/folder_paths.py", "src/folder_setup.py",
     "src/local_pairing.py", "src/native_backend.py", "src/owner_auth.py", "src/ownership.py", "src/packaged_app_launch.py", "src/server.py", "src/session.py",
-    "src/settings.py", "src/standing_grants.py", "src/win_primitives.py", "src/window_core.py", "tests/test_operator.py",
+    "src/settings.py", "src/standing_grants.py", "src/win_primitives.py", "src/window_accessibility.cs", "src/window_core.py", "tests/test_operator.py",
     "tests/test_folders.py",
     "tools/lock_wheels.py", "tools/package.py",
 )

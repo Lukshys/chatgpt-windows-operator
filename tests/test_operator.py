@@ -2,7 +2,7 @@
 
 import asyncio
 import base64
-from contextlib import closing
+from contextlib import closing, nullcontext
 from hashlib import sha256
 from io import BytesIO
 import json
@@ -368,6 +368,56 @@ class ControllerTests(unittest.TestCase):
         with self.assertRaisesRegex(Rejected, "native_session_stopped_or_expired"):
             task.pointer("drag", {**arguments, "end_x": 12, "end_y": 7}, 7, frame, revoke_mid_drag)
         self.assertEqual(events, [2, 4])
+
+    def test_control_click_requires_inspected_frame_and_same_live_target(self):
+        backend = Mock()
+        backend.gui.IsIconic.return_value = False
+        backend.bounds.return_value = (100, 200, 20, 20)
+        backend.identity.return_value = target = (10, 20, "synthetic")
+        emit = Mock(side_effect=len)
+        policy = NativePolicy(DEMO_REF, DEMO_ROW, app_fingerprint(DEMO_ROW), {"click", "inspect"})
+        policy.expires = time.time() + 60
+        task = WindowTask(backend, policy, dpi=nullcontext, emit=emit)
+        task.begin("fixture", "local-application-session", "together")
+        task.active = WINDOW
+        task.bound[WINDOW] = target
+        frame = (FRAME, target, backend.bounds.return_value, 20, 20, time.monotonic(), None)
+        control = {"control_id": "uia:1,2", "name": "Fixture button", "enabled": True, "offscreen": False,
+                   "screen_point": {"x": 105, "y": 205}}
+        backend.inspect.return_value = [control]
+        click = {"operation": "click_control", "window_id": WINDOW, "frame": FRAME, "control_id": control["control_id"]}
+        inspect = {"operation": "inspect", "window_id": WINDOW}
+        check = Mock()
+
+        task.frame = frame
+        with self.assertRaisesRegex(Rejected, "inspect_controls_for_current_frame_required"):
+            task.execute(click, check)
+        emit.assert_not_called()
+        self.assertIsNone(task.frame)
+
+        task.frame = frame
+        controls = task.execute(inspect, check)["controls"]
+        self.assertEqual(controls[0]["click"]["frame"], FRAME)
+        self.assertNotIn("screen_point", controls[0])
+        backend.inspect.return_value = [{**control, "screen_point": {"x": 106, "y": 205}}]
+        with self.assertRaisesRegex(Rejected, "uia_click_target_changed"):
+            task.execute(click, check)
+        emit.assert_not_called()
+
+        task.frame = frame
+        task.execute(inspect, check)
+        policy.operations = {"inspect"}
+        with self.assertRaisesRegex(Rejected, "owner_grant_action_denied"):
+            task.execute(click, check)
+        emit.assert_not_called()
+        policy.operations = {"inspect", "click"}
+        result = task.execute(click, check)
+        self.assertEqual(result["action"], "click_control")
+        self.assertFalse(result["ui_effect_verified"])
+        backend.point.assert_called_once_with(10, (106, 205))
+        emit.assert_called_once()
+        with self.assertRaisesRegex(Rejected, "fresh_window_frame_required"):
+            task.execute(click, check)
 
 
 class ProtocolTests(unittest.IsolatedAsyncioTestCase):

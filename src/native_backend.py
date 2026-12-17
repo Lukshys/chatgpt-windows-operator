@@ -3,6 +3,7 @@
 import ctypes as c
 from contextlib import closing
 from ctypes import wintypes as w
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -11,6 +12,20 @@ import sys
 from catalog import InstalledApplicationCatalog
 from win_primitives import INPUT_MARKER, app_identity_matches, image_identity, native, ordinary_user_process
 from window_core import Event, Input, Mouse, Rejected
+
+
+UIA_INSPECT = """
+$ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes,WindowsBase,System.Web.Extensions
+$refs = @([Windows.Automation.AutomationElement].Assembly.Location,
+          [Windows.Automation.ControlType].Assembly.Location,
+          [Windows.Point].Assembly.Location,
+          [Web.Script.Serialization.JavaScriptSerializer].Assembly.Location)
+Add-Type -Path $env:WINDOWS_OPERATOR_UIA_SOURCE -ReferencedAssemblies $refs
+[WindowAccessibility]::Inspect([long]$env:WINDOWS_OPERATOR_UIA_HWND,
+                              [int]$env:WINDOWS_OPERATOR_UIA_PID, $env:WINDOWS_OPERATOR_UIA_POINTS -eq '1')
+"""
 
 
 def send_input(messages):
@@ -264,3 +279,24 @@ class Windows(InstalledApplicationCatalog):
         except (OSError, ValueError, subprocess.SubprocessError) as exc:
             raise Rejected("window_capture_unavailable") from exc
         return data, width, height
+
+    def inspect(self, hwnd, *, with_points=False):
+        self.interactive()
+        _, pid = self.process.GetWindowThreadProcessId(hwnd)
+        source = Path(__file__).with_name("window_accessibility.cs")
+        env = {**os.environ, "WINDOWS_OPERATOR_UIA_SOURCE": os.fspath(source),
+               "WINDOWS_OPERATOR_UIA_HWND": str(hwnd), "WINDOWS_OPERATOR_UIA_PID": str(pid),
+               "WINDOWS_OPERATOR_UIA_POINTS": str(int(with_points))}
+        try:
+            completed = subprocess.run([str(self.system / "WindowsPowerShell/v1.0/powershell.exe"),
+                                        "-NoProfile", "-NonInteractive", "-MTA", "-Command", UIA_INSPECT],
+                                       env=env, encoding="utf-8", capture_output=True, check=True,
+                                       stdin=subprocess.DEVNULL, timeout=5, creationflags=subprocess.CREATE_NO_WINDOW)
+            if len(completed.stdout) > 65536:
+                raise ValueError("Accessibility output too large")
+            controls = json.loads(completed.stdout)
+            if not isinstance(controls, list) or len(controls) > 60 or any(not isinstance(item, dict) for item in controls):
+                raise ValueError("Invalid accessibility controls")
+            return controls
+        except (OSError, ValueError, subprocess.SubprocessError) as exc:
+            raise Rejected("accessibility_controls_unavailable") from exc

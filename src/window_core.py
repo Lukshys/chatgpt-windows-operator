@@ -22,9 +22,10 @@ OPERATIONS = frozenset({
     "discover", "launch", "windows", "bind", "focus", "switch", "capture", "inspect",
     "move", "click", "right_click", "double_click", "drag", "scroll", "type", "keys",
 })
-REQUEST_OPERATIONS = OPERATIONS | {"bind_capture", "launch_capture"}
+REQUEST_OPERATIONS = OPERATIONS | {"bind_capture", "launch_capture", "click_control"}
 POINTER = {"move", "click", "right_click", "double_click", "drag", "scroll"}
 WINDOW_ID = r"[0-9]{1,12}:[0-9]{1,12}"
+CONTROL_ID = r"uia:-?[0-9]+(?:,-?[0-9]+)*"
 REGION_FIELDS = {"x", "y", "width", "height"}
 FRAME_TTL_SECONDS = 45
 LAUNCH_WINDOW_WAIT_SECONDS = 2
@@ -90,6 +91,12 @@ def valid_request(args):
         value = args.get("keys")
         return set(args) == {"operation", "keys"} and isinstance(value, str) and (
             value in KEYS or value in SHORTCUTS)
+    if op == "click_control":
+        return (set(args) == {"operation", "frame", "window_id", "control_id"}
+                and isinstance(args["frame"], str) and bool(re.fullmatch(r"[0-9a-f]{32}", args["frame"]))
+                and isinstance(args["window_id"], str) and bool(re.fullmatch(WINDOW_ID, args["window_id"]))
+                and isinstance(args["control_id"], str) and len(args["control_id"]) <= 128
+                and bool(re.fullmatch(CONTROL_ID, args["control_id"])))
     fields = {"operation", "frame", "x", "y"}
     if "coordinate_space" in args:
         if args["coordinate_space"] != "full_window_png":
@@ -218,7 +225,7 @@ class WindowTask:
         self.listed = {}
         self.bound = {}
         self.active = self.frame = None
-        self.control_click_check = None
+        self.control_frame = None
         self.launch_requested = set()
         self.pending_packaged_launches = {}
 
@@ -386,6 +393,8 @@ class WindowTask:
         required_operations = {"bind", "capture"} if op == "bind_capture" else {op}
         if op == "launch_capture":
             required_operations = {"launch", "windows", "bind", "capture"}
+        if op == "click_control":
+            required_operations = {"inspect", "click"}
         if not required_operations.issubset(grant["operations"]):
             raise Rejected("owner_grant_action_denied")
         if self.takeover and grant.get("allow_takeover") is not True:
@@ -572,10 +581,11 @@ class WindowTask:
                 raise Rejected("window_focus_changed")
 
         verify()
-        if op in {"capture", "inspect"}:
+        if op in {"capture", "inspect", "click_control"}:
             if args["window_id"] != self.active:
                 raise Rejected("active_window_required")
         if op == "inspect":
+            self.control_frame = None
             frame = self.frame
             framed = (frame is not None and frame[1] == target and self.windows.bounds(hwnd) == frame[2]
                       and time.monotonic() - frame[5] <= FRAME_TTL_SECONDS)
@@ -583,6 +593,7 @@ class WindowTask:
             verify()
             if framed and self.windows.bounds(hwnd) == frame[2] and time.monotonic() - frame[5] <= FRAME_TTL_SECONDS:
                 controls = self.control_click_points(controls, frame)
+                self.control_frame = (frame[0], controls)
             else:
                 controls = [{k: v for k, v in control.items() if k != "screen_point"} for control in controls]
             return {"window_id": self.active, "controls": controls}
@@ -614,17 +625,21 @@ class WindowTask:
 
         frame, self.frame = self.frame, None
         self.windows.require_released_inputs()
-        if op in POINTER:
+        if op in POINTER or op == "click_control":
             if (not frame or frame[0] != args["frame"] or frame[1] != target
                     or time.monotonic() - frame[5] > FRAME_TTL_SECONDS or self.windows.bounds(hwnd) != frame[2]):
                 raise Rejected("fresh_window_frame_required")
-            if op == "click" and self.control_click_check is not None:
-                control_id, before = self.control_click_check
+            if op == "click_control":
+                control_id = args["control_id"]
+                if self.control_frame is None or self.control_frame[0] != frame[0]:
+                    raise Rejected("inspect_controls_for_current_frame_required")
+                _, before = self.match_control_click(self.control_frame[1], control_id, frame[0])
                 controls = self.control_click_points(self.windows.inspect(hwnd, with_points=True), frame)
-                _, after = self.match_control_click(controls, control_id, frame[0])
+                args, after = self.match_control_click(controls, control_id, frame[0])
                 if before != after:
                     raise Rejected("uia_click_target_changed")
                 verify()
+                op = "click"
             self.pointer(op, args, hwnd, frame, verify)
             return {"input_events": 1, "ui_effect_verified": False}
 

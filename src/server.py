@@ -30,7 +30,7 @@ from control_state import ControlState
 from session import NativeSession, public_reason
 from settings import app_root, authorised, exclusive, identity_matches, load
 from standing_grants import StandingGrants
-from window_core import Rejected
+from window_core import CONTROL_ID, Rejected
 
 
 Ticket = Annotated[str, Field(min_length=43, max_length=43, description="Current local approval ticket from acquire. Return it only to this Operator instance.")]
@@ -282,6 +282,17 @@ def application_operations(session, *, verifier=None, provider=None, port=8000):
         """Capture the bound window or a rectangular region in full-window PNG pixels, with a one-use frame."""
         arguments = {"region": region.model_dump()} if region is not None else {}
         return await call(session.operate, ticket, "capture", window_id=window_id, **arguments)
+
+    @mcp.tool(structured_output=False, annotations=observe)
+    async def inspect_controls(ticket: Ticket, window_id: Window) -> list[TextContent | ImageContent]:
+        """Inspect visible accessibility controls in the bound foreground window of an attended vision session."""
+        return await call(session.operate, ticket, "inspect", window_id=window_id)
+
+    @mcp.tool(structured_output=False, annotations=mutate)
+    async def click_control(ticket: Ticket, window_id: Window, frame: Frame,
+                            control_id: Annotated[str, Field(pattern=f"^{CONTROL_ID}$", max_length=128)]) -> list[TextContent | ImageContent]:
+        """Click a verified control from inspect_controls on the current frame. Requires attended vision and mouse."""
+        return await call(session.operate, ticket, "click_control", window_id=window_id, frame=frame, control_id=control_id)
 
     @mcp.tool(structured_output=False, annotations=mutate)
     async def mouse(ticket: Ticket, frame: Frame, x: Coordinate, y: Coordinate,
