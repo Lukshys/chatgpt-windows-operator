@@ -579,6 +579,108 @@ class StandingGrantTests(unittest.TestCase):
         self.assertIsNone(self.grants.current(DEMO_REF, self.scopes, self.binding))
 
 
+class AppSwitchTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        root = Path(temp.name)
+        self.binding = "b" * 64
+        self.connection = (self.binding, int(time.time()) + 180)
+        self.next_app = app_ref("package", CALCULATOR)
+        second_row = {"Name": "Second fixture", "AppID": CALCULATOR, "family": CALCULATOR_FAMILY}
+        self.scopes = {DEMO_REF: {**SCOPE, "identity": app_fingerprint(DEMO_ROW)},
+                       self.next_app: {"vision": True, "pointer": False, "keyboard": False,
+                                       "identity": app_fingerprint(second_row)}}
+        settings = root / "settings.json"
+        save(settings, {**DEFAULT, "apps": self.scopes})
+        self.activity = Mock(available=True, changed=False)
+        self.observer = Mock()
+        self.observer.desktop.return_value = (1, "default")
+        self.enterContext(patch.multiple(
+            "session", ordinary_operator_token=Mock(return_value=True), WindowsOwnership=Mock(return_value=self.observer),
+            Windows=Mock(side_effect=lambda guard, policy, *_: Mock(interactive=guard, catalog=lambda: policy.catalog,
+                                                                   windows=Mock(return_value={}))),
+            Activity=Mock(return_value=self.activity), ExclusiveSession=Mock(), CleanupEvidence=Mock(),
+            physical_pixels=nullcontext,
+        ))
+        self.gate = Sessions(settings, root, verifier=SimpleNamespace(binding=self.binding, current=lambda: True),
+                             catalog=lambda: {DEMO_REF: DEMO_ROW, self.next_app: second_row})
+        self.addCleanup(self.gate.stop)
+        self.gate.standing.issue(DEMO_REF, self.scopes[DEMO_REF], self.binding, 1)
+        self.first = self.gate.acquire(DEMO_REF, approval="standing", connection=self.connection)["ticket"]
+
+    def switch(self, app, ticket=None, connection=None):
+        return self.gate.acquire(app, approval="standing", previous_ticket=ticket or self.first,
+                                 connection=connection or self.connection)["ticket"]
+
+    def test_switch_rotates_tickets_frames_and_scopes_and_returns_to_first_app(self):
+        self.gate.standing.issue(self.next_app, self.scopes[self.next_app], self.binding, 1)
+        previous = self.gate.native
+        previous.task.frame = FRAME
+        second = self.switch(self.next_app)
+        self.assertNotEqual(self.first, second)
+        self.assertIsNone(previous.task.frame)
+        self.assertIsNone(self.gate.native.task.frame)
+        self.assertIs(self.gate.native.task.activity, self.activity)
+        self.activity.close.assert_not_called()
+        with self.assertRaisesRegex(Rejected, "native_session_denied"):
+            self.gate.operate(self.first, "windows")
+        with self.assertRaisesRegex(Rejected, "owner_grant_action_denied"):
+            self.gate.operate(second, "click", frame=FRAME, x=5, y=5)
+        with self.assertRaisesRegex(Rejected, "window_identity_changed_or_unlisted"):
+            self.gate.operate(second, "bind", window_id=WINDOW)
+        third = self.switch(DEMO_REF, second)
+        self.assertNotIn(third, (self.first, second))
+        self.assertEqual(self.gate.native.approved_scopes, self.scopes[DEMO_REF])
+        self.assertEqual(self.gate.release(third), {"active": False})
+        self.activity.close.assert_called_once()
+
+    def test_unavailable_destination_wrong_owner_and_stale_ticket_leave_original_lease(self):
+        with self.assertRaisesRegex(Rejected, "valid_signed_standing_grant_required"):
+            self.switch(self.next_app)
+        self.gate.retry_after = 0
+        self.gate.standing.issue(self.next_app, self.scopes[self.next_app], self.binding, 1)
+        with self.assertRaisesRegex(Rejected, "verified_owner_connection_required"):
+            self.switch(self.next_app, connection=("c" * 64, self.connection[1]))
+        with self.assertRaisesRegex(Rejected, "native_session_denied"):
+            self.switch(self.next_app, ticket=TICKET)
+        self.assertTrue(self.gate.status()["active"])
+        self.assertIs(self.gate.native.task.activity, self.activity)
+
+    def test_stop_during_handoff_closes_transferred_hook_and_denies_new_lease(self):
+        self.gate.standing.issue(self.next_app, self.scopes[self.next_app], self.binding, 1)
+        source = self.gate.native
+        end = source.end_for_switch
+
+        def stop_during_switch(*args):
+            activity = end(*args)
+            self.gate.emergency_stop()
+            return activity
+
+        with patch.object(source, "end_for_switch", side_effect=stop_during_switch):
+            with self.assertRaisesRegex(Rejected, "local_application_permission_revoked"):
+                self.switch(self.next_app)
+        self.assertTrue(self.gate.status()["emergency_stopped"])
+        self.assertFalse(self.gate.status()["active"])
+        self.activity.close.assert_called_once()
+
+    def test_physical_takeover_after_source_release_denies_destination_lease(self):
+        self.gate.standing.issue(self.next_app, self.scopes[self.next_app], self.binding, 1)
+        source = self.gate.native
+        end = source.end_for_switch
+
+        def interrupt(*args):
+            activity = end(*args)
+            activity.checkpoint.side_effect = Rejected("user_active")
+            return activity
+
+        with patch.object(source, "end_for_switch", side_effect=interrupt):
+            with self.assertRaisesRegex(Rejected, "user_active"):
+                self.switch(self.next_app)
+        self.assertFalse(self.gate.status()["active"])
+        self.activity.close.assert_called_once()
+
+
 class HttpOwnerTests(unittest.IsolatedAsyncioTestCase):
     async def test_http_tools_require_the_enrolled_oauth_owner_and_current_enrolment(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -630,7 +732,7 @@ class HttpOwnerTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual((await invoke(http, token(valid, signing_key=other_key))).status_code, 401)
                 permitted = await invoke(http, token(valid))
                 self.assertEqual(permitted.status_code, 200, permitted.text)
-                self.assertIn("acquire", {entry["name"] for entry in permitted.json()["result"]["tools"]})
+                self.assertTrue({"acquire", "switch_app"} <= {entry["name"] for entry in permitted.json()["result"]["tools"]})
                 selected = {"app": DEMO_REF, "approval": "standing"}
                 self.assertEqual((await tool(http, "acquire", selected))["reason"], "valid_signed_standing_grant_required")
                 saved = {**SCOPE, "identity": app_fingerprint(DEMO_ROW)}
@@ -642,6 +744,8 @@ class HttpOwnerTests(unittest.IsolatedAsyncioTestCase):
                     self.assertTrue(gate.native.standing)
                     await tool(http, "release", {"ticket": lease["ticket"]})
                 lease = await tool(http, "acquire", selected)
+                denied_switch = await tool(http, "switch_app", {"ticket": lease["ticket"], "app": "b" * 32})
+                self.assertEqual(denied_switch["reason"], "application_disabled_in_local_settings")
                 gate.standing.revoke(DEMO_REF)
                 denied = await tool(http, "list_windows", {"ticket": lease["ticket"]})
                 self.assertEqual(denied["reason"], "native_session_denied")

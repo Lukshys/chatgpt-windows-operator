@@ -167,15 +167,19 @@ class NativeSession:
             self.checkpoint()
         return send_input(events)
 
-    def acquire(self):
+    def acquire(self, *, activity=None):
         with self.lock:
             if self.active or self.spent or self.stopped.is_set() or time.time() >= self.policy.expires:
+                if activity is not None:
+                    activity.close()
                 raise Rejected("one_local_approval_required_per_session")
-            self.verify_desktop()
-            self.spent = True
-            self.lease = token_hex(16)
             try:
-                self.task.activity = Activity(deliberate_mouse_override=True)
+                self.task.activity = activity
+                self.verify_desktop()
+                self.spent = True
+                self.lease = token_hex(16)
+                if self.task.activity is None:
+                    self.task.activity = Activity(deliberate_mouse_override=True)
                 self.task.activity.checkpoint()
                 ticket = self.task.begin(self.lease, "local-application-session", self.mode, takeover=True)
                 self.active = True
@@ -235,6 +239,21 @@ class NativeSession:
             if not self.task.authorized(self.lease, ticket):
                 raise Rejected("native_session_denied")
             self.stop()
+
+    def end_for_switch(self, ticket, destination):
+        with self.lock:
+            if self.mode != "standing":
+                raise Rejected("standing_session_required_to_switch_app")
+            self.check_ticket(ticket)
+            if destination in self.policy.catalog:
+                raise Rejected("select_a_different_app_to_switch")
+            activity, self.task.activity = self.task.activity, None
+            try:
+                self.stop()
+            except BaseException:
+                activity.close()
+                raise
+            return activity
 
     def status(self):
         return {"active": self.active and not self.stopped.is_set() and not self.revoked(),

@@ -45,6 +45,10 @@ For precise requests, ask ChatGPT to discover the app, acquire it, launch or bin
 
 For an attended session with Vision, ask for `inspect_controls` on the bound window after capture. A mouse-enabled session can use `click_control` when the inspection returns a click point in that same frame. The worker checks the control and its point again before clicking. Capture a new frame to verify the result before continuing.
 
+### Work across trusted apps
+
+Use **Trust selected app** for each app you want in the workflow. After acquiring the first app with standing approval, ChatGPT can call `switch_app` with its current ticket and the destination from `discover_apps`. The switch uses the destination’s own grant and issues a fresh ticket. Ask ChatGPT to find or launch the destination, bind its window, and get a new capture before using the mouse. The previous app stays open, and ChatGPT can switch back while its trust grant remains valid.
+
 ## Mobile and away-from-PC use
 
 Pair on the Windows PC through ChatGPT web. Once paired, regular ChatGPT web can reach the approved app through the private tunnel while the PC remains unlocked and Setup is connected.

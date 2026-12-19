@@ -82,19 +82,22 @@ class Sessions:
         return {"apps": sorted(apps, key=lambda item: (item["name"].casefold(), item["app"])),
                 "requires_local_app_selection": not apps}
 
-    def acquire(self, app, *, approval="attended", connection=None):
+    def acquire(self, app, *, approval="attended", connection=None, previous_ticket=None):
         standing = approval == "standing"
         if standing and (self.verifier is None or connection is None
                          or connection[0] != self.verifier.binding or connection[1] <= time.time()):
             raise Rejected("verified_owner_connection_required")
         binding = connection[0] if standing else None
         record = None
+        switching = previous_ticket is not None
         with self.lock:
             revision, stopped = self.control.read()
             if self.control_failed or stopped:
                 raise Rejected("emergency_stopped")
-            if self.pending or (self.native and self.native.status()["active"]):
+            if self.pending or (not switching and self.native and self.native.status()["active"]):
                 raise Rejected("application_session_busy")
+            if switching and (not standing or self.native is None):
+                raise Rejected("native_session_denied")
             if time.monotonic() < self.retry_after:
                 raise Rejected("wait_before_requesting_consent_again")
             settings = load(self.settings)
@@ -103,6 +106,7 @@ class Sessions:
             self.pending = True
             self.pending_local_consent = not standing
             generation = self.generation
+            previous = self.native if switching else None
 
         def revoked():
             if self.control_failed or self.generation != generation:
@@ -117,7 +121,7 @@ class Sessions:
             except RuntimeError:
                 return True
 
-        native = None
+        native = handoff = None
         try:
             catalog = self.catalog()
             grant = authorised(settings, catalog).get(app)
@@ -136,14 +140,22 @@ class Sessions:
                     raise Rejected("standing_grant_or_connection_expired")
             if revoked():
                 raise Rejected("local_application_permission_revoked")
+            if previous is not None:
+                handoff = previous.end_for_switch(previous_ticket, app)
+                if revoked():
+                    raise Rejected("local_application_permission_revoked")
             folder = self.workspace / token_hex(16)
             folder.mkdir()
             native = self.create(app, row, folder, scopes=grant, duration=duration, revoked=revoked, standing=standing)
             with self.lock:
-                if revoked():
+                if revoked() or (previous is not None and native.epoch != previous.epoch):
                     raise Rejected("local_application_permission_revoked")
                 self.native = native
-            ticket = native.acquire()
+            if handoff is None:
+                ticket = native.acquire()
+            else:
+                transferred, handoff = handoff, None
+                ticket = native.acquire(activity=transferred)
             if standing and (revoked() or not self.standing.record_lease(app, grant, binding, record)):
                 raise Rejected("standing_grant_or_audit_unavailable")
             return {"ticket": ticket, "app": app, "lease_seconds": duration, "approval": approval}
@@ -154,8 +166,12 @@ class Sessions:
                 self.retry_after = time.monotonic() + 8
             raise
         finally:
-            with self.lock:
-                self.pending = False
+            try:
+                if handoff is not None:
+                    handoff.close()
+            finally:
+                with self.lock:
+                    self.pending = False
 
     def get(self):
         with self.lock:
@@ -337,6 +353,16 @@ def application_operations(session, *, verifier=None, provider=None, port=8000):
         return await call(session.status)
 
     if verifier is not None:
+        @mcp.tool(structured_output=False, annotations=mutate)
+        async def switch_app(ticket: Ticket, app: App) -> list[TextContent | ImageContent]:
+            """Switch between independently trusted apps on this paired connection. Pass the current standing ticket.
+
+            The old ticket and its frames are retired. Use the returned ticket to launch or find, bind and capture
+            the destination app before sending input. The previous app stays open.
+            """
+            return await call(session.acquire, app, approval="standing", connection=verifier.request_binding(),
+                              previous_ticket=ticket)
+
         from folder_explorer import ExplorerFolders
         from folder_operations import FolderOperations
 

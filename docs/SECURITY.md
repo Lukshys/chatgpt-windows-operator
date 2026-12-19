@@ -14,6 +14,8 @@ Windows Operator runs as your normal Windows user on an unlocked desktop. Setup 
 
 An attended vision session can inspect visible accessibility controls in the bound foreground window. This can share control names and automation IDs. Password controls are skipped, and editable values are outside the inspection. Clicking a control also requires mouse permission, a fresh frame, and a matching live control and click point.
 
+Switching apps on the paired connection starts a fresh single-app lease. The destination needs its own valid standing grant. The old ticket, bound window and frames expire at handoff. Physical input takeover continues through the switch.
+
 The catalog recognises exact registered package identities and supported Windows GUI executables. Desktop approvals pin the executable’s SHA-256. An app update can therefore require you to review the changed identity and approve it again. A launcher’s permission never extends to its child processes. ChatGPT sees the approved catalog entries. Full executable paths and other discovered apps stay in Setup.
 
 ## Sign and revoke standing access

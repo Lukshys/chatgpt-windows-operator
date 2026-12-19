@@ -2,6 +2,10 @@
 
 This is a developer preview for standard-user Windows 11 x64. RC3 acceptance used a regular ChatGPT web conversation with GPT-6 Instant, a private Secure MCP Tunnel, and an isolated install from the candidate ZIP.
 
+## Multi-app candidate
+
+The Windows worker passed an authenticated local MCP test using two disposable native apps with separately signed grants. The test clicked a control in the viewer, switched to the editor and typed synthetic text, then switched back and verified the viewer’s retained state. Each app had its own input scopes. The worker rejected retired tickets, an out-of-scope window, a frame from before the switch, and actions outside the destination grant. The test used local OAuth fixtures and fresh PNG captures. The new workflow still needs acceptance in regular ChatGPT.
+
 ## RC4 folder results
 
 | Check | Observed result |
