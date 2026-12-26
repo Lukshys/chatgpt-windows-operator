@@ -2,9 +2,21 @@
 
 This is a developer preview for standard-user Windows 11 x64. RC3 acceptance used a regular ChatGPT web conversation with GPT-6 Instant, a private Secure MCP Tunnel, and an isolated install from the candidate ZIP.
 
-## Multi-app candidate
+## RC5 results
 
-The Windows worker passed an authenticated local MCP test using two disposable native apps with separately signed grants. The test clicked a control in the viewer, switched to the editor and typed synthetic text, then switched back and verified the viewer’s retained state. Each app had its own input scopes. The worker rejected retired tickets, an out-of-scope window, a frame from before the switch, and actions outside the destination grant. The test used local OAuth fixtures and fresh PNG captures. The new workflow still needs acceptance in regular ChatGPT.
+The Windows suite passed 39 tests covering application and folder operations. Native tests used disposable apps and a separate installation. An attended control test verified that the target stayed in the foreground and password fields were excluded. A fresh capture showed each change after clicking, right-clicking, double-clicking and dragging.
+
+The installer upgraded an isolated RC4 installation, rolled back to RC4, reinstalled, repaired and uninstalled. Emergency stop stayed latched across upgrade, rollback and repair.
+
+The Windows worker passed an authenticated local MCP test using two disposable native apps with separately signed grants. The test clicked a control in the viewer, switched to the editor and typed synthetic text, then switched back and verified the viewer’s retained state. Each app had its own input scopes. The worker rejected retired tickets, an out-of-scope window, a frame from before the switch, and actions outside the destination grant. The test used local OAuth fixtures and fresh PNG captures.
+
+**Regular ChatGPT Instant on the web.** An isolated RC5 installation paired through a private tunnel. In an attended session, ChatGPT used `inspect_controls` and `click_control` on a disposable viewer, confirmed the changed button in a fresh capture and released the session.
+
+In a separate standing session, ChatGPT selected the viewer button, switched to a separately trusted editor and typed a short synthetic note. It verified the note in a new capture, switched back to the existing viewer, confirmed the selection persisted and released the session. The final status was inactive. Local records confirmed the viewer and editor actions and three leases for the round trip.
+
+**Limitations observed.** An earlier attempt to return to a minimized viewer left it bound without focus or a usable capture. ChatGPT also blocked a cleanup call in that attempt. The test connection and grants were revoked locally. A later run from fresh windows completed the round trip. ChatGPT can request separate confirmations for actions, including switching, typing and release.
+
+The animated trip is an illustration. The hosted tests used the disposable viewer and editor. The browser search, combined folder and browser workflow and phone access remain unverified.
 
 ## RC4 folder results
 

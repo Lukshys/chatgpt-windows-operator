@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SOURCES = (
     ".gitignore", "Install.cmd", "LICENSE", "README.md", "SECURITY.md", "THIRD-PARTY.md", "VERSION",
     "docs/CODEX.md", "docs/CONNECT.md", "docs/INSTALL.md", "docs/RELEASE.md", "docs/SECURITY.md", "docs/VALIDATION.md",
-    "docs/notepad-live.png", "docs/setup-preview.png", "docs/FOLDERS.md", "docs/operator-banner.svg",
+    "docs/notepad-live.png", "docs/setup-preview.png", "docs/operator-demo.gif", "docs/FOLDERS.md", "docs/operator-banner.svg",
     "docs/operator-feature-cards.svg", "docs/operator-flow.svg", "docs/paint-demo-illustration.svg",
     "docs/operator-capabilities.svg", "docs/operator-connection.svg",
     "examples/settings.example.json", "installer/launch.py", "installer/setup.py", "requirements-tested.txt", "requirements.lock",
@@ -25,7 +25,8 @@ SOURCES = (
     "tools/lock_wheels.py", "tools/package.py",
 )
 ALLOWED_GUIDS = {"45ba127d-10a8-46ea-8ab7-56ea9078943c", "2e941141-7f97-4756-ba1d-9decde894a3d"}
-IMAGE_HASHES = {"docs/setup-preview.png": "eb3bad14963c92413c9fcf3cf0ec075092f2943c9558f9f7ff15f54b3054eaed",
+IMAGE_HASHES = {"docs/operator-demo.gif": "98e5608e92eb65758d4e1429d965b173ae19e7e112c023352e05ee002d48d167",
+                "docs/setup-preview.png": "eb3bad14963c92413c9fcf3cf0ec075092f2943c9558f9f7ff15f54b3054eaed",
                 "docs/notepad-live.png": "0f08d3a6f6ebb5b5e91aaef9fd5b4852dc5dba0c0904fb858b3248b672438f5a"}
 PRIVATE_MARKERS = (*os.getenv("WINDOWS_OPERATOR_PRIVACY_WORDS", "").split(","), os.getenv("USERNAME", ""),
                    os.getenv("COMPUTERNAME", ""))

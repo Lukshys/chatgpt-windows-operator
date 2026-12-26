@@ -6,17 +6,17 @@
 - Install 64-bit Python 3.15 with the `py` command and Tcl/Tk support. In PowerShell, run `py -3.15 -m tkinter` and close the small test window when it opens. If it fails, check that the Python launcher and Tcl/Tk components are installed. [Python for Windows](https://www.python.org/downloads/windows/) · [Tkinter verification](https://docs.python.org/3.15/library/tkinter.html)
 - Check **Plugins → Add → Add custom MCP server** in the ChatGPT web workspace you want to use. OpenAI documents full custom MCP support on web for Business and Enterprise/Edu, subject to workspace and role permissions. You will also need your own Secure MCP Tunnel and runtime key. [Current ChatGPT availability](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt#availability-and-requirements) · [Connection guide](CONNECT.md)
 
-## Download and verify RC4
+## Download and verify RC5
 
-Put the installer ZIP and `SHA256SUMS.txt` in the same folder. [Download the ZIP](https://github.com/Lukshys/chatgpt-windows-operator/releases/download/v0.1.0rc4/windows-operator-v0.1.0rc4-win-x64.zip) · [Download the checksum](https://github.com/Lukshys/chatgpt-windows-operator/releases/download/v0.1.0rc4/SHA256SUMS.txt)
+Put the installer ZIP and `SHA256SUMS.txt` in the same folder. [Download the ZIP](https://github.com/Lukshys/chatgpt-windows-operator/releases/download/v0.1.0rc5/windows-operator-v0.1.0rc5-win-x64.zip) · [Download the checksum](https://github.com/Lukshys/chatgpt-windows-operator/releases/download/v0.1.0rc5/SHA256SUMS.txt)
 
 Open PowerShell in that folder and run the following command.
 
 ```powershell
-Get-FileHash -Algorithm SHA256 -LiteralPath '.\windows-operator-v0.1.0rc4-win-x64.zip'
+Get-FileHash -Algorithm SHA256 -LiteralPath '.\windows-operator-v0.1.0rc5-win-x64.zip'
 ```
 
-The hash should match the entry for the RC4 ZIP in `SHA256SUMS.txt` from the same release. Capitalisation of the hash is immaterial. If the values differ, download the matching assets again before running the installer. [Release page](https://github.com/Lukshys/chatgpt-windows-operator/releases/tag/v0.1.0rc4)
+The hash should match the entry for the RC5 ZIP in `SHA256SUMS.txt` from the same release. Capitalisation of the hash is immaterial. If the values differ, download the matching assets again before running the installer. [Release page](https://github.com/Lukshys/chatgpt-windows-operator/releases/tag/v0.1.0rc5)
 
 ## Install and reopen Setup
 

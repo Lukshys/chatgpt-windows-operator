@@ -43,24 +43,28 @@ Approve the Windows prompt for that app session when it appears. You should see 
 
 For precise requests, ask ChatGPT to discover the app, acquire it, launch or bind its window, and verify the result in a fresh capture. At the end, ask it to release the lease and check that `status` reports `active: false`. [Examples and validation](../README.md#verified-paint-demonstration)
 
+### Inspect and click a control
+
 For an attended session with Vision, ask for `inspect_controls` on the bound window after capture. A mouse-enabled session can use `click_control` when the inspection returns a click point in that same frame. The worker checks the control and its point again before clicking. Capture a new frame to verify the result before continuing.
 
 ### Work across trusted apps
 
 Use **Trust selected app** for each app you want in the workflow. After acquiring the first app with standing approval, ChatGPT can call `switch_app` with its current ticket and the destination from `discover_apps`. The switch uses the destination’s own grant and issues a fresh ticket. Ask ChatGPT to find or launch the destination, bind its window, and get a new capture before using the mouse. The previous app stays open, and ChatGPT can switch back while its trust grant remains valid.
 
+If the returned window is minimized or the capture is unavailable, stop sending input. Check the window locally, restore it if needed, and start a fresh session if physical input ended the previous one. Bind and capture again before clicking.
+
 ## Mobile and away-from-PC use
 
 Pair on the Windows PC through ChatGPT web. Once paired, regular ChatGPT web can reach the approved app through the private tunnel while the PC remains unlocked and Setup is connected.
 
-OpenAI documents custom MCP setup on web. On mobile, use the same linked private plugin if your ChatGPT client and workspace expose its tools. If it is missing or an action is unavailable, use ChatGPT web. RC3 used desktop web for hosted acceptance. RC4’s folder tests used authenticated local MCP. A separate phone workflow was outside both acceptance runs. [OpenAI’s availability guidance](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt)
+OpenAI documents custom MCP setup on web. On mobile, use the same linked private plugin if your ChatGPT client and workspace expose its tools. If it is missing or an action is unavailable, use ChatGPT web. RC3 and RC5 used desktop web for hosted acceptance. RC4’s folder tests used authenticated local MCP. RC5 has no separate phone acceptance result. [OpenAI’s availability guidance](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt)
 
 ## Troubleshoot
 
 | What you see | What to do |
 | --- | --- |
 | **Add custom MCP server** is missing | OpenAI lists full custom MCP support on ChatGPT web for Business and Enterprise/Edu, subject to role and workspace permissions. Check that your workspace allows private custom plugins. [Current availability](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt#availability-and-requirements) |
-| **Folder tools are missing after an update** | Confirm RC4 is running and the ChatGPT plugin is connected. Refresh its tool list if your workspace offers that option. If you replace the plugin, pair it locally and reapprove the desired grants. |
+| **Folder tools are missing after an update** | Confirm RC5 is running and the ChatGPT plugin is connected. Refresh its tool list if your workspace offers that option. If you replace the plugin, pair it locally and reapprove the desired grants. |
 | **OpenAI rejected the tunnel credential** | Check the runtime key’s expiry and Tunnels Read + Use permissions, the tunnel ID and the workspace association. Stop the connection before entering updated details. |
 | Pairing or tool discovery fails | Keep Setup open, wait for the paired connection to report ready, and confirm you selected the same private tunnel in ChatGPT. Make sure only one companion client is running for it. |
 | ChatGPT still shows an old tool list | Restart the installed connection and refresh the plugin’s tool list where available. A new conversation can help after the tool list has refreshed. |
