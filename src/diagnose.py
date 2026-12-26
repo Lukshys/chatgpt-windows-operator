@@ -16,7 +16,8 @@ from settings import app_root
 
 
 TOOLS = {"discover_apps", "acquire", "launch_app", "list_windows", "bind_window", "capture_window", "mouse",
-         "inspect_controls", "click_control", "drag", "type_text", "press_key", "release", "stop", "status"}
+         "inspect_controls", "click_control", "drag", "type_text", "type_keyboard", "read_focused_text",
+         "press_key", "release", "stop", "status"}
 
 
 async def diagnose(path, *, calculator=False, output=None):

@@ -18,7 +18,7 @@ from window_core import KEYS, OPERATIONS, POINTER, Rejected, WindowTask
 
 
 SAFE_KEYS = KEYS.keys() | {"CTRL+A", "CTRL+C", "CTRL+F", "CTRL+S", "CTRL+V", "CTRL+TAB", "CTRL+SHIFT+TAB",
-                          "CTRL+HOME", "CTRL+END", "SHIFT+TAB"}
+                          "CTRL+HOME", "CTRL+END", "SHIFT+TAB", "CTRL+Z"}
 LEASE_SECONDS = 180
 
 
@@ -36,7 +36,7 @@ def ordinary_operator_token():
 
 
 class NativePolicy:
-    def __init__(self, selected, row, fingerprint, operations=OPERATIONS - {"inspect"}, *, mode="together"):
+    def __init__(self, selected, row, fingerprint, operations=OPERATIONS - {"inspect", "read_focused_text", "dialogs"}, *, mode="together"):
         self.mode = mode
         self.expires = 0.0
         self.operations = operations
@@ -102,16 +102,24 @@ class NativeSession:
             operations.add("capture")
             if not standing:
                 operations.add("inspect")
+                if scopes.get("read_text"):
+                    operations.add("read_focused_text")
+                if scopes.get("dialogs"):
+                    operations.add("dialogs")
         if scopes["pointer"] and scopes["vision"]:
             operations.update(POINTER)
         if scopes["keyboard"]:
-            operations.update({"type", "keys"})
+            operations.update({"type", "type_keyboard", "keys"})
         if app_fingerprint(row) != scopes["identity"]:
             raise Rejected("approved_application_identity_changed")
         self.policy = NativePolicy(selected, row, scopes["identity"], operations, mode=self.mode)
         labels = ["start and focus"]
         labels.extend(label for name, label in (("vision", "window vision"), ("pointer", "mouse"),
                                                 ("keyboard", "keyboard")) if scopes[name])
+        if "read_focused_text" in operations:
+            labels.append("read focused editable text")
+        if "dialogs" in operations:
+            labels.append("owned dialogs")
         self.verify_desktop()
         if not standing:
             approve_on_desktop(row["Name"], row.get("path", row["AppID"]), labels, duration)

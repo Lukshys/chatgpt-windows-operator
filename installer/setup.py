@@ -19,7 +19,7 @@ import venv
 BUNDLE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BUNDLE / "src"))
 from control_state import ControlState, DATABASE_FILES
-from settings import app_root, exclusive, load, save
+from settings import ATTENDED_SCOPES, app_root, exclusive, load, save
 
 
 MARKER = "Lukshys.WindowsOperator/1\n"
@@ -137,11 +137,18 @@ def rollback(root):
                 and ControlState(root).read()[1]):
             raise RuntimeError("Restore control in local Settings before rolling back to a version without emergency stop.")
         settings_path = root / "settings.json"
-        if settings_path.exists() and (previous / "VERSION").read_text().strip() == "0.1.0rc1":
+        if settings_path.exists():
             settings = load(settings_path)
-            if settings["version"] != 1:
+            target = (previous / "VERSION").read_text().strip()
+            if target == "0.1.0rc1" and settings["version"] != 1:
                 # The old runtime cannot interpret catalog-bound identities.
                 save(settings_path, {"version": 1, "lease_seconds": settings["lease_seconds"], "apps": {}})
+            elif target in {"0.1.0rc2", "0.1.0rc3", "0.1.0rc4", "0.1.0rc5"}:
+                # Older workers reject unknown keys. Never broaden a signed grant on rollback.
+                apps = {ref: flags for ref, flags in settings["apps"].items()
+                        if not any(scope in flags for scope in ATTENDED_SCOPES)}
+                if apps != settings["apps"]:
+                    save(settings_path, {**settings, "apps": apps})
         save(root / "current.json", {"active": candidate, "previous": current["active"]})
 
 

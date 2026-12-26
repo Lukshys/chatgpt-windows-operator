@@ -11,6 +11,7 @@ import tempfile
 from catalog import LEGACY_FAMILIES, app_fingerprint, legacy_ref
 
 SCOPES = ("vision", "pointer", "keyboard")
+ATTENDED_SCOPES = ("read_text", "dialogs")
 DEFAULT = {"version": 2, "lease_seconds": 180, "apps": {}}
 
 
@@ -37,6 +38,15 @@ def exclusive(path):
             msvcrt.locking(file.fileno(), msvcrt.LK_UNLCK, 1)
 
 
+def valid_app_grant(flags):
+    required = {*SCOPES, "identity"}
+    return (isinstance(flags, dict) and required <= flags.keys() <= required | set(ATTENDED_SCOPES)
+            and isinstance(flags["identity"], str) and bool(re.fullmatch(r"[0-9a-f]{64}", flags["identity"]))
+            and all(type(flags[scope]) is bool for scope in SCOPES)
+            and all(flags[scope] is True for scope in ATTENDED_SCOPES if scope in flags)
+            and (flags["vision"] or not (flags["pointer"] or any(scope in flags for scope in ATTENDED_SCOPES))))
+
+
 def load(path):
     try:
         with path.open("rb") as stream:
@@ -54,12 +64,12 @@ def load(path):
         if not isinstance(flags, dict):
             raise ValueError("Invalid application permission settings")
         if settings["version"] == 1:
-            valid = app in LEGACY_FAMILIES and set(flags) == set(SCOPES)
+            valid = (app in LEGACY_FAMILIES and set(flags) == set(SCOPES)
+                     and all(type(flags[scope]) is bool for scope in SCOPES)
+                     and (flags["vision"] or not flags["pointer"]))
         else:
-            valid = (bool(re.fullmatch(r"[0-9a-f]{32}", app)) and set(flags) == set(SCOPES) | {"identity"}
-                     and isinstance(flags["identity"], str) and bool(re.fullmatch(r"[0-9a-f]{64}", flags["identity"])))
-        if (not valid or any(type(flags[scope]) is not bool for scope in SCOPES)
-                or (flags["pointer"] and not flags["vision"])):
+            valid = bool(re.fullmatch(r"[0-9a-f]{32}", app)) and valid_app_grant(flags)
+        if not valid:
             raise ValueError("Invalid application permission settings")
     return settings
 

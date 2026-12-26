@@ -12,7 +12,7 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 ROOT = Path(__file__).resolve().parents[1]
 SOURCES = (
     ".gitignore", "Install.cmd", "LICENSE", "README.md", "SECURITY.md", "THIRD-PARTY.md", "VERSION",
-    "docs/CODEX.md", "docs/CONNECT.md", "docs/INSTALL.md", "docs/RELEASE.md", "docs/SECURITY.md", "docs/VALIDATION.md",
+    "docs/CODEX.md", "docs/CONNECT.md", "docs/INSTALL.md", "docs/RELEASE.md", "docs/SECURITY.md", "docs/VALIDATION.md", "docs/VERSIONS.md",
     "docs/notepad-live.png", "docs/setup-preview.png", "docs/operator-demo.gif", "docs/FOLDERS.md", "docs/operator-banner.svg",
     "docs/operator-feature-cards.svg", "docs/operator-flow.svg", "docs/paint-demo-illustration.svg",
     "docs/operator-capabilities.svg", "docs/operator-connection.svg",

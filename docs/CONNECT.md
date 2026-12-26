@@ -45,7 +45,15 @@ For precise requests, ask ChatGPT to discover the app, acquire it, launch or bin
 
 ### Inspect and click a control
 
-For an attended session with Vision, ask for `inspect_controls` on the bound window after capture. A mouse-enabled session can use `click_control` when the inspection returns a click point in that same frame. The worker checks the control and its point again before clicking. Capture a new frame to verify the result before continuing.
+For an attended session with Vision, ask for `inspect_controls` on the bound window after capture. Use the frame returned by that inspection. A new capture requires a new inspection before a control click. A mouse-enabled session can use `click_control` when the inspection returns a click point in that same frame. The worker checks the control and its point again before clicking. Capture a new frame to verify the result before continuing.
+
+### Work with an editor and its dialogs
+
+For a blank editor, enable **Vision**, **Keyboard** and **Read focused text**. Request attended approval. Use `type_text` for Unicode or `type_keyboard` for printable ASCII supported by the active keyboard layout. The keyboard path checks the whole string before typing. If focus or the layout changes, input can stop partway through. Check the result before trying again.
+
+`read_focused_text` reads the focused editable field in the bound foreground window. Check `truncated` before comparing the result. The limit is 512 UTF-16 units and password, read-only, hidden and unsupported fields are refused. **Read focused text** and **Owned dialogs** are separate opt-ins for attended sessions and both require Vision.
+
+With **Owned dialogs** enabled, `list_windows` may include a modal dialog with an `owner_window_id`. Check the owner, bind the listed dialog and use its own fresh capture. If the dialog closes, list windows again and bind the owner. A dialog in a different process, a nested dialog or one without a verified disabled owner stays outside this workflow.
 
 ### Work across trusted apps
 
@@ -57,14 +65,14 @@ If the returned window is minimized or the capture is unavailable, stop sending 
 
 Pair on the Windows PC through ChatGPT web. Once paired, regular ChatGPT web can reach the approved app through the private tunnel while the PC remains unlocked and Setup is connected.
 
-OpenAI documents custom MCP setup on web. On mobile, use the same linked private plugin if your ChatGPT client and workspace expose its tools. If it is missing or an action is unavailable, use ChatGPT web. RC3 and RC5 used desktop web for hosted acceptance. RC4’s folder tests used authenticated local MCP. RC5 has no separate phone acceptance result. [OpenAI’s availability guidance](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt)
+OpenAI documents custom MCP setup on web. On mobile, use the same linked private plugin if your ChatGPT client and workspace expose its tools. If it is missing or an action is unavailable, use ChatGPT web. RC3, RC5 and RC6 used desktop web for hosted acceptance. RC4’s folder tests used authenticated local MCP. RC6 has no separate phone acceptance result. [OpenAI’s availability guidance](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt)
 
 ## Troubleshoot
 
 | What you see | What to do |
 | --- | --- |
 | **Add custom MCP server** is missing | OpenAI lists full custom MCP support on ChatGPT web for Business and Enterprise/Edu, subject to role and workspace permissions. Check that your workspace allows private custom plugins. [Current availability](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt#availability-and-requirements) |
-| **Folder tools are missing after an update** | Confirm RC5 is running and the ChatGPT plugin is connected. Refresh its tool list if your workspace offers that option. If you replace the plugin, pair it locally and reapprove the desired grants. |
+| **Folder tools are missing after an update** | Confirm RC6 is running and the ChatGPT plugin is connected. Refresh its tool list if your workspace offers that option. If you replace the plugin, pair it locally and reapprove the desired grants. |
 | **OpenAI rejected the tunnel credential** | Check the runtime key’s expiry and Tunnels Read + Use permissions, the tunnel ID and the workspace association. Stop the connection before entering updated details. |
 | Pairing or tool discovery fails | Keep Setup open, wait for the paired connection to report ready, and confirm you selected the same private tunnel in ChatGPT. Make sure only one companion client is running for it. |
 | ChatGPT still shows an old tool list | Restart the installed connection and refresh the plugin’s tool list where available. A new conversation can help after the tool list has refreshed. |

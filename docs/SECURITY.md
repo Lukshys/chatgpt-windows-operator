@@ -9,10 +9,12 @@ Windows Operator runs as your normal Windows user on an unlocked desktop. Setup 
 | **Vision** | Capture the selected app window or a rectangular region. Images go to the requesting client, so choose a clean app window. |
 | **Mouse** | Move, click, right-click, double-click, scroll or drag within the selected window. This permission requires Vision and a fresh one-use frame for each pointer action. |
 | **Keyboard** | Type text or send supported keys and shortcuts to the bound foreground window. App shortcuts can read or write the Windows clipboard through that app. |
+| **Read focused text** | Share up to 512 UTF-16 units from the focused editable field. Requires Vision and attended approval. |
+| **Owned dialogs** | List and bind eligible modal popups belonging to a verified app window. Requires Vision and attended approval. Mouse and keyboard still require their own permissions. |
 
 **Attended** access asks for one local Windows approval per session. **Standing** access uses a locally signed grant for the selected app, exact permissions, expiry and paired ChatGPT connection. A valid standing grant can be used by later conversations on the same connection. It lasts 1–30 days, subject to the pairing remaining valid. Each lease is shorter, with a default of 180 seconds and a supported range of 60–240 seconds.
 
-An attended vision session can inspect visible accessibility controls in the bound foreground window. This can share control names and automation IDs. Password controls are skipped, and editable values are outside the inspection. Clicking a control also requires mouse permission, a fresh frame, and a matching live control and click point.
+An attended vision session can inspect visible accessibility controls in the bound foreground window. This can share control names and automation IDs. Password controls are skipped, and editable values are outside control inspection. Reading a field requires the separate permission above. Both new permissions start disabled and stay unavailable during standing sessions. Clicking a control also requires mouse permission, a fresh frame, and a matching live control and click point.
 
 Switching apps on the paired connection starts a fresh single-app lease. The destination needs its own valid standing grant. The old ticket, bound window and frames expire at handoff. Physical input takeover continues through the switch.
 

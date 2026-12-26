@@ -2,6 +2,18 @@
 
 This is a developer preview for standard-user Windows 11 x64. RC3 acceptance used a regular ChatGPT web conversation with GPT-6 Instant, a private Secure MCP Tunnel, and an isolated install from the candidate ZIP.
 
+## RC6 results
+
+The Windows suite passed 47 automated tests. A disposable editor verified keyboard-layout input, undo, bounded readback and exclusion of password and read-only fields. A separate modal dialog was identified by its owner, captured and dismissed before returning to the original editor.
+
+**Regular ChatGPT Instant on the web.** With an isolated installation and a private test connection, ChatGPT used `type_keyboard` to enter a 15-character note and `read_focused_text` to verify the exact value with no truncation. In an attended dialog test it used the current inspected frame to open a confirmation, matched the dialog’s owner to the editor, and selected Cancel. The test app recorded the cancellation. A separate status call confirmed no active lease or pending consent.
+
+An earlier click after a fresh capture was rejected because the inspection was tied to the previous frame. A mouse click in a separate attempt did not open the dialog. Inspecting and clicking on the same frame succeeded. Some actions required an additional ChatGPT confirmation.
+
+**Native app switching.** An authenticated local MCP test minimized a disposable viewer, switched to an independently trusted editor, typed text and returned to the same viewer. The test verified restoration, a fresh capture and the retained selection. It also checked stale tickets and frames, denied input outside the selected app’s permissions and rejected text readback during standing access.
+
+**Installation.** The isolated installer upgraded RC5, rolled back, reinstalled, repaired and uninstalled. Rollback removed approvals containing the new attended permissions and preserved the compatible app approval. Emergency stop stayed latched across upgrade, rollback and repair.
+
 ## RC5 results
 
 The Windows suite passed 39 tests covering application and folder operations. Native tests used disposable apps and a separate installation. An attended control test verified that the target stayed in the foreground and password fields were excluded. A fresh capture showed each change after clicking, right-clicking, double-clicking and dragging.

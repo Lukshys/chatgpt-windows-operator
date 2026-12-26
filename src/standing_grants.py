@@ -11,7 +11,7 @@ from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
 import win32crypt
 
-from settings import SCOPES
+from settings import SCOPES, valid_app_grant
 
 
 DOMAIN = b"windows-operator-standing-grant-v1\0"
@@ -46,10 +46,7 @@ class StandingGrants:
         if type(days) is not int or not 1 <= days <= MAX_GRANT_DAYS:
             raise ValueError("Choose a standing-grant duration of 1 to 30 days.")
         if (not re.fullmatch(r"[0-9a-f]{32}", app) or not re.fullmatch(r"[0-9a-f]{64}", binding)
-                or set(local) != {*SCOPES, "identity"}
-                or not isinstance(local["identity"], str) or not re.fullmatch(r"[0-9a-f]{64}", local["identity"])
-                or any(type(local[scope]) is not bool for scope in SCOPES)
-                or local["pointer"] and not local["vision"] or not any(local[scope] for scope in SCOPES)):
+                or not valid_app_grant(local) or not any(local[scope] for scope in SCOPES)):
             raise ValueError("Save valid application permissions before issuing a standing grant.")
         grant = {"app": app, "binding": binding, "expires": int(time.time()) + days * 86400,
                  "revision": secrets.token_hex(16), "permission": local.copy()}

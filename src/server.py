@@ -285,7 +285,7 @@ def application_operations(session, *, verifier=None, provider=None, port=8000):
 
     @mcp.tool(structured_output=False, annotations=observe)
     async def list_windows(ticket: Ticket) -> list[TextContent | ImageContent]:
-        """List only windows of the one approved application. No personal titles are returned."""
+        """List approved app windows. Eligible attended dialogs include their owner window ID."""
         return await call(session.operate, ticket, "windows")
 
     @mcp.tool(structured_output=False, annotations=mutate)
@@ -303,6 +303,11 @@ def application_operations(session, *, verifier=None, provider=None, port=8000):
     async def inspect_controls(ticket: Ticket, window_id: Window) -> list[TextContent | ImageContent]:
         """Inspect visible accessibility controls in the bound foreground window of an attended vision session."""
         return await call(session.operate, ticket, "inspect", window_id=window_id)
+
+    @mcp.tool(structured_output=False, annotations=observe)
+    async def read_focused_text(ticket: Ticket, window_id: Window) -> list[TextContent | ImageContent]:
+        """Read up to 512 characters from the focused editable field. Requires attended read permission."""
+        return await call(session.operate, ticket, "read_focused_text", window_id=window_id)
 
     @mcp.tool(structured_output=False, annotations=mutate)
     async def click_control(ticket: Ticket, window_id: Window, frame: Frame,
@@ -333,8 +338,15 @@ def application_operations(session, *, verifier=None, provider=None, port=8000):
         return await call(session.operate, ticket, "type", text=text)
 
     @mcp.tool(structured_output=False, annotations=mutate)
+    async def type_keyboard(
+        ticket: Ticket, text: Annotated[str, Field(min_length=1, max_length=512)]
+    ) -> list[TextContent | ImageContent]:
+        """Type printable ASCII using the focused app's keyboard layout. Requires keyboard permission."""
+        return await call(session.operate, ticket, "type_keyboard", text=text)
+
+    @mcp.tool(structured_output=False, annotations=mutate)
     async def press_key(ticket: Ticket, key: Annotated[str, Field(min_length=1, max_length=14)]) -> list[TextContent | ImageContent]:
-        """Press one app-scoped key or shortcut, such as ENTER, ESC, TAB, CTRL+A, CTRL+C, CTRL+V, CTRL+F or CTRL+S."""
+        """Press one app-scoped key or shortcut, such as ENTER, ESC, TAB, CTRL+A, CTRL+C, CTRL+V, CTRL+F, CTRL+S or CTRL+Z."""
         return await call(session.operate, ticket, "keys", keys=key.strip().upper())
 
     @mcp.tool(structured_output=False, annotations=mutate)

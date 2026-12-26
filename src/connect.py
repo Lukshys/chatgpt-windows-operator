@@ -28,7 +28,7 @@ from catalog import InstalledApplicationCatalog, app_fingerprint
 from control_state import ControlState
 from folder_setup import folder_permissions
 from local_pairing import LocalPairing, TUNNEL, listener_port
-from settings import SCOPES, app_root, authorised, exclusive, identity_matches, load, save
+from settings import ATTENDED_SCOPES, SCOPES, app_root, authorised, exclusive, identity_matches, load, save
 from standing_grants import StandingGrants
 
 
@@ -213,7 +213,7 @@ def app_permissions(ui, panel, settings_path, discover, standing):
     ttk.Label(listing, textvariable=state).pack(anchor="w", pady=(3, 0))
     ttk.Label(listing, textvariable=identity_label, wraplength=620).pack(anchor="w")
 
-    flags = {scope: tk.BooleanVar() for scope in SCOPES}
+    flags = {scope: tk.BooleanVar() for scope in SCOPES + ATTENDED_SCOPES}
     enabled = tk.BooleanVar()
     options = ttk.Frame(listing)
     options.pack(fill="x", pady=5)
@@ -222,6 +222,14 @@ def app_permissions(ui, panel, settings_path, discover, standing):
         local_checks.append(ttk.Checkbutton(options, text={"pointer": "Mouse"}.get(name, name.title()), variable=flags[name]))
     for check in local_checks:
         check.pack(side="left")
+
+    attended = ttk.Frame(listing)
+    attended.pack(fill="x", pady=(0, 5))
+    ttk.Label(attended, text="Attended only").pack(side="left", padx=(0, 8))
+    for name, label in (("read_text", "Read focused text"), ("dialogs", "Owned dialogs")):
+        check = ttk.Checkbutton(attended, text=label, variable=flags[name])
+        check.pack(side="left")
+        local_checks.append(check)
 
     catalog, grants = {}, {}
     changes = SimpleQueue()
@@ -239,8 +247,8 @@ def app_permissions(ui, panel, settings_path, discover, standing):
         allow.configure(state="normal" if ref and not loading else "disabled")
         current = bool(grant and row and identity_matches(row, grant))
         enabled.set(current)
-        for key in SCOPES:
-            flags[key].set(bool(grant and grant[key]))
+        for key in flags:
+            flags[key].set(bool(grant and grant.get(key)))
         if row:
             identity_label.set(row.get("path", row["AppID"]))
         else:
@@ -307,9 +315,9 @@ def app_permissions(ui, panel, settings_path, discover, standing):
             updated = authorised(settings, catalog)
             previous = updated.get(ref)
             if row and enabled.get():
-                chosen = {scope: value.get() for scope, value in flags.items()}
-                if chosen["pointer"] and not chosen["vision"]:
-                    messagebox.showinfo("Permissions", "Mouse interaction requires window vision.", parent=ui)
+                chosen = {scope: flag.get() for scope, flag in flags.items() if scope in SCOPES or flag.get()}
+                if not chosen["vision"] and (chosen["pointer"] or any(key in chosen for key in ATTENDED_SCOPES)):
+                    messagebox.showinfo("Permissions", "Mouse, text readback and dialogs require window vision.", parent=ui)
                     return
                 updated[ref] = {**chosen, "identity": app_fingerprint(row)}
             else:

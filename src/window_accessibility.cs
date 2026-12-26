@@ -37,6 +37,56 @@ public static class WindowAccessibility
         return new JavaScriptSerializer().Serialize(output);
     }
 
+    public static string ReadFocusedText(long handle, int processId)
+    {
+        var hwnd = new IntPtr(handle);
+        RequireForeground(hwnd, processId);
+        var root = AutomationElement.FromHandle(hwnd);
+        var field = AutomationElement.FocusedElement;
+        RequireEditable(root, field, processId);
+        object pattern;
+        string value;
+        if (field.TryGetCurrentPattern(ValuePattern.Pattern, out pattern))
+        {
+            var editable = (ValuePattern)pattern;
+            if (editable.Current.IsReadOnly) throw new InvalidOperationException("Read-only field");
+            value = editable.Current.Value;
+        }
+        else if (field.TryGetCurrentPattern(TextPattern.Pattern, out pattern))
+        {
+            var range = ((TextPattern)pattern).DocumentRange;
+            var readOnly = range.GetAttributeValue(TextPattern.IsReadOnlyAttribute);
+            if (!(readOnly is bool) || (bool)readOnly) throw new InvalidOperationException("Read-only field");
+            value = range.GetText(513);
+        }
+        else throw new InvalidOperationException("Text unavailable");
+
+        RequireForeground(hwnd, processId);
+        RequireEditable(root, field, processId);
+        if (!field.Equals(AutomationElement.FocusedElement))
+            throw new InvalidOperationException("Focused control changed");
+        bool truncated = value.Length > 512;
+        if (truncated) value = value.Substring(0, char.IsHighSurrogate(value[511]) ? 511 : 512);
+        return new JavaScriptSerializer().Serialize(new { control_id = ControlId(field), value, truncated });
+    }
+
+    private static void RequireEditable(AutomationElement root, AutomationElement field, int processId)
+    {
+        if (root == null || field == null) throw new InvalidOperationException("Missing editor");
+        var current = field.Current;
+        if (current.IsPassword || !current.IsEnabled || current.IsOffscreen || !current.HasKeyboardFocus ||
+            (current.ControlType != ControlType.Edit && current.ControlType != ControlType.Document))
+            throw new InvalidOperationException("Unsupported editor");
+        var cursor = field;
+        for (int level = 0; cursor != null && level < 24; level++)
+        {
+            if (cursor.Current.IsPassword || cursor.Current.ProcessId != processId) break;
+            if (cursor.Equals(root)) return;
+            cursor = TreeWalker.RawViewWalker.GetParent(cursor);
+        }
+        throw new InvalidOperationException("Editor outside approved window");
+    }
+
     private static string ControlId(AutomationElement element)
     {
         int[] id = element.GetRuntimeId();

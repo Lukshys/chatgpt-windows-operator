@@ -36,7 +36,7 @@ from server import Sessions, application_operations
 from session import NativePolicy, NativeSession
 from settings import DEFAULT, authorised, identity_matches, load, save
 from standing_grants import StandingGrants
-from window_core import POINTER, Rejected, WindowTask, crop_capture, valid_request
+from window_core import POINTER, Rejected, WindowTask, crop_capture, keyboard_text_plan, valid_request
 
 
 TICKET = "A" * 43
@@ -230,6 +230,7 @@ class ControllerTests(unittest.TestCase):
         backend = Windows.__new__(Windows)
         backend.gui, backend.process = Mock(), Mock()
         backend.gui.GetAncestor.return_value = 6
+        backend.policy = NativePolicy(DEMO_REF, DEMO_ROW, app_fingerprint(DEMO_ROW))
         backend.process.GetWindowThreadProcessId.return_value = (12, 34)
         with patch("native_backend.native", return_value=lambda *_: 0), patch("native_backend.image_identity", return_value=("fixture.exe", "fixture", 1)):
             for name, owner in (("#32770", 0), ("ApplicationFrameWindow", 5)):
@@ -418,6 +419,130 @@ class ControllerTests(unittest.TestCase):
         emit.assert_called_once()
         with self.assertRaisesRegex(Rejected, "fresh_window_frame_required"):
             task.execute(click, check)
+
+
+class EditorTests(unittest.TestCase):
+    def setUp(self):
+        self.backend = Mock()
+        self.backend.gui.IsIconic.return_value = False
+        self.backend.identity.return_value = target = (10, 20, "fixture")
+        self.emit = Mock(side_effect=len)
+        self.policy = NativePolicy(DEMO_REF, DEMO_ROW, app_fingerprint(DEMO_ROW), {"type_keyboard"})
+        self.policy.expires = time.time() + 60
+        self.task = WindowTask(self.backend, self.policy, dpi=nullcontext, emit=self.emit)
+        self.task.begin("fixture", "local-application-session", "together")
+        self.task.active = WINDOW
+        self.task.bound[WINDOW] = target
+
+    def test_layout_preflight_and_caps_lock(self):
+        import ctypes
+        layout = ctypes.windll.user32.GetKeyboardLayout(0)
+        for caps in (False, True):
+            plan = keyboard_text_plan("aA", layout, caps)
+            self.assertEqual([len(chord) for chord in plan], [2, 1] if caps else [1, 2])
+        with self.assertRaisesRegex(Rejected, "keyboard_text_character_unavailable"):
+            keyboard_text_plan("aé", layout, False)
+        for text in ("a\n", "aé", "", "a" * 513):
+            self.assertFalse(valid_request({"operation": "type_keyboard", "text": text}))
+
+    def test_keyboard_stops_on_focus_layout_or_caps_change(self):
+        target = (100, 101, False)
+        for changed in ((200, 101, False), (100, 102, False), (100, 101, True)):
+            self.emit.reset_mock()
+            self.backend.keyboard_target.side_effect = [target, target, changed]
+            with patch("window_core.keyboard_text_plan", return_value=[[(1, 2)], [(3, 4)]]):
+                with self.assertRaisesRegex(Rejected, "keyboard_target_changed"):
+                    self.task.execute({"operation": "type_keyboard", "text": "ab"}, Mock())
+            self.emit.assert_called_once_with([1, 2])
+
+    def test_read_requires_own_permission_and_current_window(self):
+        read = {"operation": "read_focused_text", "window_id": WINDOW}
+        with self.assertRaisesRegex(Rejected, "owner_grant_action_denied"):
+            self.task.execute(read, Mock())
+        self.policy.operations = {"read_focused_text"}
+        with self.assertRaisesRegex(Rejected, "active_window_required"):
+            self.task.execute({**read, "window_id": SECOND}, Mock())
+        self.backend.read_focused_text.assert_not_called()
+        self.backend.read_focused_text.return_value = {"value": "Sample", "truncated": False}
+        self.backend.focused.side_effect = [True, False]
+        with self.assertRaisesRegex(Rejected, "window_focus_changed"):
+            self.task.execute(read, Mock())
+
+    def test_invalid_readback_and_changed_focus_are_denied(self):
+        windows = Windows.__new__(Windows)
+        windows.gui = Mock()
+        windows.gui.GetAncestor.return_value = 10
+        windows.thread_info = Mock(return_value=SimpleNamespace(focus=11))
+        windows._accessibility = Mock()
+        result = {"value": "Test", "control_id": "uia:1,2", "truncated": False}
+        for invalid in ({"value": "x" * 513}, {"control_id": "bad"}, {"truncated": 1}, {"extra": "text"}):
+            windows._accessibility.return_value = {**result, **invalid}
+            with self.assertRaisesRegex(Rejected, "focused_text_unavailable"):
+                windows.read_focused_text(10, 20)
+        windows._accessibility.return_value = result
+        windows.thread_info.side_effect = [SimpleNamespace(focus=11), SimpleNamespace(focus=12)]
+        with self.assertRaisesRegex(Rejected, "window_focus_changed"):
+            windows.read_focused_text(10, 20)
+
+    def test_dialog_requires_direct_disabled_verified_owner(self):
+        windows = Windows.__new__(Windows)
+        windows.gui, windows.process = Mock(), Mock()
+        windows.policy = self.policy
+        windows.system = Path(".")
+        windows.approved_process = Mock(return_value=True)
+        windows.gui.GetAncestor.side_effect = lambda hwnd, _: hwnd
+        windows.gui.GetWindow.side_effect = lambda hwnd, _: 10 if hwnd == 11 else 0
+        windows.gui.GetClassName.side_effect = lambda hwnd: "Editor" if hwnd == 10 else "#32770"
+        windows.gui.GetWindowLong.return_value = 0x80000000
+        windows.gui.IsWindowEnabled.return_value = False
+        windows.process.GetWindowThreadProcessId.return_value = [12, 20]
+        apps = self.policy.apps
+        with patch("native_backend.native", return_value=lambda *_: 0), \
+                patch("native_backend.image_identity", return_value=("fixture.exe", "", 1)), \
+                patch("native_backend.ordinary_user_process", return_value=True):
+            self.assertIsNone(windows.identity(11, apps))
+            self.policy.operations = {"dialogs"}
+            dialog = windows.identity(11, apps)
+            self.assertEqual(dialog[5], windows.identity(10, apps))
+            windows.gui.GetWindow.side_effect = lambda hwnd, _: 12 if hwnd == 11 else 0
+            self.assertNotEqual(dialog, windows.identity(11, apps))
+            windows.gui.GetWindow.side_effect = lambda hwnd, _: 10 if hwnd == 11 else 0
+            windows.gui.IsWindowEnabled.return_value = True
+            self.assertIsNone(windows.identity(11, apps))
+            windows.gui.IsWindowEnabled.return_value = False
+            windows.process.GetWindowThreadProcessId.side_effect = lambda hwnd: (12, hwnd)
+            self.assertIsNone(windows.identity(11, apps))
+            windows.process.GetWindowThreadProcessId.side_effect = None
+            windows.approved_process.return_value = False
+            self.assertIsNone(windows.identity(11, apps))
+
+    def test_minimized_restore_rechecks_identity_before_focus(self):
+        target = self.task.bound[WINDOW]
+        self.task.takeover = True
+        self.backend.gui.IsIconic.side_effect = [True, True, False]
+        self.backend.restore_minimized.return_value = None
+        self.assertTrue(self.task.focus_target(target, self.policy.apps, Mock()))
+        self.backend.restore_minimized.assert_called_once_with(10)
+        self.backend.focus.assert_not_called()
+        self.backend.gui.IsIconic.side_effect = None
+        self.backend.gui.IsIconic.return_value = True
+        self.backend.identity.side_effect = [target, None, None]
+        with self.assertRaisesRegex(Rejected, "window_identity_changed"):
+            self.task.focus_target(target, self.policy.apps, Mock())
+        self.backend.focus.assert_not_called()
+
+    def test_legacy_settings_and_attended_opt_ins(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "settings.json"
+            base = {**SCOPE, "identity": app_fingerprint(DEMO_ROW)}
+            for extras in ({}, {"read_text": True}, {"dialogs": True}, {"read_text": True, "dialogs": True}):
+                settings = {**DEFAULT, "apps": {DEMO_REF: {**base, **extras}}}
+                save(path, settings)
+                self.assertEqual(load(path), settings)
+            for extras in ({"read_text": 1}, {"dialogs": False}, {"read_text": True, "vision": False, "pointer": False}):
+                save(path, {**DEFAULT, "apps": {DEMO_REF: {**base, **extras}}})
+                with self.assertRaises(ValueError):
+                    load(path)
 
 
 class ProtocolTests(unittest.IsolatedAsyncioTestCase):
@@ -612,6 +737,19 @@ class AppSwitchTests(unittest.TestCase):
     def switch(self, app, ticket=None, connection=None):
         return self.gate.acquire(app, approval="standing", previous_ticket=ticket or self.first,
                                  connection=connection or self.connection)["ticket"]
+
+    def test_attended_only_permissions_never_extend_standing_sessions(self):
+        self.gate.release(self.first)
+        grant = {**self.scopes[DEMO_REF], "read_text": True, "dialogs": True}
+        save(self.gate.settings, {**DEFAULT, "apps": {DEMO_REF: grant}})
+        self.gate.standing.issue(DEMO_REF, grant, self.binding, 1)
+        ticket = self.gate.acquire(DEMO_REF, approval="standing", connection=self.connection)["ticket"]
+        self.assertFalse({"read_focused_text", "dialogs"} & self.gate.native.policy.operations)
+        self.gate.release(ticket)
+        with patch("session.approve_on_desktop") as consent:
+            self.gate.acquire(DEMO_REF)
+        self.assertTrue({"read_focused_text", "dialogs"} <= self.gate.native.policy.operations)
+        self.assertIn("read focused editable text", consent.call_args.args[2])
 
     def test_switch_rotates_tickets_frames_and_scopes_and_returns_to_first_app(self):
         self.gate.standing.issue(self.next_app, self.scopes[self.next_app], self.binding, 1)

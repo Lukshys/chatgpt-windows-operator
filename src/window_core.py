@@ -15,14 +15,15 @@ import re
 import secrets
 import time
 
-from win_primitives import INPUT_MARKER, NativeRejected as Rejected, image_identity, parent_process_id
+from win_primitives import INPUT_MARKER, NativeRejected as Rejected, image_identity, native, parent_process_id
 
 
 OPERATIONS = frozenset({
     "discover", "launch", "windows", "bind", "focus", "switch", "capture", "inspect",
     "move", "click", "right_click", "double_click", "drag", "scroll", "type", "keys",
+    "type_keyboard", "read_focused_text", "dialogs",
 })
-REQUEST_OPERATIONS = OPERATIONS | {"bind_capture", "launch_capture", "click_control"}
+REQUEST_OPERATIONS = OPERATIONS - {"dialogs"} | {"bind_capture", "launch_capture", "click_control"}
 POINTER = {"move", "click", "right_click", "double_click", "drag", "scroll"}
 WINDOW_ID = r"[0-9]{1,12}:[0-9]{1,12}"
 CONTROL_ID = r"uia:-?[0-9]+(?:,-?[0-9]+)*"
@@ -75,7 +76,7 @@ def valid_request(args):
             fields.add("region")
         return (set(args) == fields and isinstance(args["app_id"], str)
                 and bool(re.fullmatch(r"[0-9a-f]{32}", args["app_id"])))
-    if op in {"bind", "bind_capture", "focus", "switch", "capture", "inspect"}:
+    if op in {"bind", "bind_capture", "focus", "switch", "capture", "inspect", "read_focused_text"}:
         fields = {"operation", "window_id"}
         if op in {"capture", "bind_capture"} and "region" in args:
             if not valid_region(args["region"]):
@@ -83,10 +84,11 @@ def valid_request(args):
             fields.add("region")
         return (set(args) == fields and isinstance(args["window_id"], str)
                 and bool(re.fullmatch(WINDOW_ID, args["window_id"])))
-    if op == "type":
+    if op in {"type", "type_keyboard"}:
         value = args.get("text")
         return (set(args) == {"operation", "text"} and isinstance(value, str)
-                and 0 < len(value) <= 512 and all(ch.isprintable() for ch in value))
+                and 0 < len(value) <= 512 and all(ch.isprintable() for ch in value)
+                and (op == "type" or value.isascii()))
     if op == "keys":
         value = args.get("keys")
         return set(args) == {"operation", "keys"} and isinstance(value, str) and (
@@ -161,6 +163,36 @@ def mouse(flag, amount=0):
 
 def key(vk, scan=0, flags=0):
     return Input(1, Event(keyboard=Keyboard(vk, scan, flags, 0, INPUT_MARKER)))
+
+
+def keyboard_text_plan(text, layout, caps_lock):
+    """Preflight every character before sending ordinary keyboard events."""
+    if any(not 32 <= ord(char) <= 126 for char in text):
+        raise Rejected("keyboard_text_character_unavailable")
+    user = c.WinDLL("user32")
+    find_key = native(user, "VkKeyScanExW", w.SHORT, w.WCHAR, w.HANDLE)
+    find_scan = native(user, "MapVirtualKeyExW", w.UINT, w.UINT, w.UINT, w.HANDLE)
+    translate = native(user, "ToUnicodeEx", c.c_int, w.UINT, w.UINT,
+                       c.POINTER(w.BYTE), w.LPWSTR, c.c_int, w.UINT, w.HANDLE)
+    plan = []
+    for char in text:
+        mapped = find_key(char, layout)
+        vk, modifiers = mapped & 0xff, (mapped & 0xffff) >> 8
+        if not (vk == 0x20 or 0x30 <= vk <= 0x39 or 0x41 <= vk <= 0x5a
+                or 0xba <= vk <= 0xc0 or 0xdb <= vk <= 0xde or vk == 0xe2) or modifiers & ~1:
+            raise Rejected("keyboard_text_character_unavailable")
+        scan = find_scan(vk, 0, layout)
+        shifted = bool(modifiers & 1) ^ (caps_lock and char.isalpha())
+        state = (w.BYTE * 256)()
+        state[0x10], state[0x14] = (0x80 if shifted else 0), int(caps_lock)
+        out = c.create_unicode_buffer(8)
+        # Flag 4 asks Windows to translate without changing its dead-key state.
+        if not 0 < scan <= 0xff or translate(vk, scan, state, out, len(out), 4, layout) != 1 or out.value != char:
+            raise Rejected("keyboard_text_character_unavailable")
+        pairs = [(key(0, 0x2a, 8), key(0, 0x2a, 10))] if shifted else []
+        pairs.append((key(0, scan, 8), key(0, scan, 10)))
+        plan.append(pairs)
+    return plan
 
 
 class MouseOverride:
@@ -297,9 +329,9 @@ class WindowTask:
     def visible_foreground(self, hwnd):
         return self.windows.foreground(hwnd) and not self.windows.gui.IsIconic(hwnd)
 
-    def wait_for_foreground(self, target, apps, guard):
+    def wait_for_foreground(self, target, apps, guard, *, timeout=0.4):
         hwnd = target[0]
-        until = time.monotonic() + 0.4
+        until = time.monotonic() + timeout
         while time.monotonic() < until:
             guard()
             if self.windows.identity(hwnd, apps) != target:
@@ -520,8 +552,17 @@ class WindowTask:
                     self.pending_packaged_launches.pop(aumid, None)
             self.listed = self.windows.windows(apps)
             guard()
-            return {"windows": [{"window_id": wid, "name": self.windows.window_label(identity)}
-                                for wid, identity in self.listed.items()]}
+            result = []
+            for wid, identity in self.listed.items():
+                item = {"window_id": wid, "name": self.windows.window_label(identity)}
+                if len(identity) == 6:
+                    owner = identity[5]
+                    owner_id = f"{owner[0]}:{owner[1]}"
+                    if self.listed.get(owner_id) != owner:
+                        continue
+                    item["owner_window_id"] = owner_id
+                result.append(item)
+            return {"windows": result}
 
         if op == "bind_capture":
             window_id = args["window_id"]
@@ -581,9 +622,14 @@ class WindowTask:
                 raise Rejected("window_focus_changed")
 
         verify()
-        if op in {"capture", "inspect", "click_control"}:
+        if op in {"capture", "inspect", "click_control", "read_focused_text"}:
             if args["window_id"] != self.active:
                 raise Rejected("active_window_required")
+        if op == "read_focused_text":
+            verify(focused=True)
+            result = self.windows.read_focused_text(hwnd, target[1])
+            verify(focused=True)
+            return {"window_id": self.active, **result}
         if op == "inspect":
             self.control_frame = None
             frame = self.frame
@@ -643,9 +689,11 @@ class WindowTask:
             self.pointer(op, args, hwnd, frame, verify)
             return {"input_events": 1, "ui_effect_verified": False}
 
-        def press(pairs):
+        def press(pairs, *, keyboard_target=None):
             verify(focused=True)
             self.windows.require_released_inputs()
+            if keyboard_target is not None and self.windows.keyboard_target(hwnd) != keyboard_target:
+                raise Rejected("keyboard_target_changed")
             events = [item for item, _ in pairs] + [item for _, item in reversed(pairs)]
             count = self.emit(events)
             if count != len(events):
@@ -659,6 +707,14 @@ class WindowTask:
             press([(key(vk, flags=int(vk in extended)), key(vk, flags=2 | int(vk in extended)))
                    for vk in chord])
             return {"input_events": len(chord), "ui_effect_verified": False}
+        if op == "type_keyboard":
+            verify(focused=True)
+            keyboard_target = self.windows.keyboard_target(hwnd)
+            _, layout, caps_lock = keyboard_target
+            for pairs in keyboard_text_plan(args["text"], layout, caps_lock):
+                press(pairs, keyboard_target=keyboard_target)
+                time.sleep(0.02)
+            return {"characters": len(args["text"]), "text_mode": "keyboard", "ui_effect_verified": False}
         for char in args["text"]:
             raw = char.encode("utf-16-le")
             for i in range(0, len(raw), 2):
@@ -672,9 +728,15 @@ class WindowTask:
         hwnd = target[0]
         if self.windows.identity(hwnd, apps) != target:
             raise Rejected("window_identity_changed")
-        if self.takeover and self.windows.restore_minimized(hwnd):
-            if self.wait_for_foreground(target, apps, guard):
+        if self.takeover and self.windows.gui.IsIconic(hwnd):
+            self.windows.require_released_inputs()
+            self.windows.restore_minimized(hwnd)
+            # Restoring is asynchronous. Wait for the actual window state, not the API return value.
+            if self.wait_for_foreground(target, apps, guard, timeout=1.5):
                 return True
+            guard()
+            if self.windows.identity(hwnd, apps) != target:
+                raise Rejected("window_identity_changed")
         if not self.windows.gui.IsIconic(hwnd):
             self.windows.focus(hwnd)
             if not self.visible_foreground(hwnd) and self.takeover:

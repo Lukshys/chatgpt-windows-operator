@@ -2,27 +2,32 @@
 
 **Ask ChatGPT to open an app, work with a file or check what changed on your Windows PC. You choose the apps, folders and actions it can use.**
 
-[![Animated demo showing ChatGPT finding a trip clue in File Explorer and searching for Kyoto in a browser](docs/operator-demo.gif)](https://github.com/Lukshys/chatgpt-windows-operator/releases/download/v0.1.0rc5/operator-demo.mp4)
+[![Animated demo showing ChatGPT finding a trip clue in File Explorer and searching for Kyoto in a browser](docs/operator-demo.gif)](https://github.com/Lukshys/chatgpt-windows-operator/releases/download/v0.1.0rc6/operator-demo.mp4)
 
-*An illustrated example. ChatGPT reads a clue from a trusted folder, closes Explorer and uses a separately approved browser to look up the destination.* [Watch the 15-second video](https://github.com/Lukshys/chatgpt-windows-operator/releases/download/v0.1.0rc5/operator-demo.mp4)
+*An illustrated example. ChatGPT reads a clue from a trusted folder, closes Explorer and uses a separately approved browser to look up the destination.* [Watch the 15-second video](https://github.com/Lukshys/chatgpt-windows-operator/releases/download/v0.1.0rc6/operator-demo.mp4)
 
-**[↓ Download RC5 for Windows](https://github.com/Lukshys/chatgpt-windows-operator/releases/download/v0.1.0rc5/windows-operator-v0.1.0rc5-win-x64.zip)** · [Verify SHA-256](https://github.com/Lukshys/chatgpt-windows-operator/releases/download/v0.1.0rc5/SHA256SUMS.txt) · [Release notes](https://github.com/Lukshys/chatgpt-windows-operator/releases/tag/v0.1.0rc5)
+**[↓ Download RC6 for Windows](https://github.com/Lukshys/chatgpt-windows-operator/releases/download/v0.1.0rc6/windows-operator-v0.1.0rc6-win-x64.zip)** · [Verify SHA-256](https://github.com/Lukshys/chatgpt-windows-operator/releases/download/v0.1.0rc6/SHA256SUMS.txt) · [Release notes](https://github.com/Lukshys/chatgpt-windows-operator/releases/tag/v0.1.0rc6)
 
-[![RC5 pre-release](https://img.shields.io/badge/RC5-pre--release-2563eb?style=flat-square)](https://github.com/Lukshys/chatgpt-windows-operator/releases/tag/v0.1.0rc5)
+[![RC6 pre-release](https://img.shields.io/badge/RC6-pre--release-2563eb?style=flat-square)](https://github.com/Lukshys/chatgpt-windows-operator/releases/tag/v0.1.0rc6)
 [![Windows 11 x64](https://img.shields.io/badge/Windows-11_x64-32476e?style=flat-square)](docs/INSTALL.md#before-you-start)
 [![MIT licence](https://img.shields.io/badge/licence-MIT-52627b?style=flat-square)](LICENSE)
 
-## What’s new in RC5?
+[Compare versions and choose by task](docs/VERSIONS.md)
 
-| When you want to… | How it works |
+## What’s new in RC6?
+
+| Task | What changes |
 | --- | --- |
-| **Switch between apps** | Trust each app separately in Setup. In a standing session, ChatGPT can switch to the next app while the first stays open. The new app gets its own permissions and a fresh window capture. |
-| **Click a specific control** | In an attended session, ChatGPT can inspect accessible controls in the active window. With Vision and Mouse enabled, it can click an eligible control after checking that the target is still in the same place. |
-| **Check the result** | Ask for a new capture after an action. If the window changes or the image expires, ChatGPT needs a fresh view before clicking again. |
+| **Type into an editor** | Choose keyboard-layout input for printable ASCII, or keep using Unicode text. Use Ctrl+Z to undo in apps that support it. |
+| **Check what arrived** | With attended approval and **Read focused text**, ask for the focused editor’s value. Password and read-only fields are excluded. |
+| **Handle a dialog** | Enable **Owned dialogs** for an attended session. Check the owner, bind the dialog and use a fresh capture of that window. |
+| **Return to a minimized app** | Operator waits for Windows to restore the approved window and verifies focus before capture. |
 
-[Switch apps](docs/CONNECT.md#work-across-trusted-apps) · [Inspect controls](docs/CONNECT.md#inspect-and-click-a-control) · [Test results and limitations](docs/VALIDATION.md#rc5-results)
+[Editor and dialog setup](docs/CONNECT.md#work-with-an-editor-and-its-dialogs) · [Switch apps](docs/CONNECT.md#work-across-trusted-apps) · [Test results](docs/VALIDATION.md#rc6-results)
 
-**Verified in regular ChatGPT Instant.** ChatGPT clicked a control in a disposable viewer, then in a separate test switched between two trusted apps, typed a note and verified the viewer’s original selection. A minimized window can still prevent a fresh capture. [What passed and what to watch for](docs/VALIDATION.md#rc5-results)
+**Verified in regular ChatGPT Instant.** A test editor accepted a note, returned the exact text and opened an owned confirmation dialog. A separate native test restored a minimized viewer after switching apps. [Test details and limitations](docs/VALIDATION.md#rc6-results)
+
+**Already using RC5?** Your existing grants keep their scope. Choose the new attended permissions in Setup only for apps that need them. Refresh the plugin’s tool list after updating.
 
 ## Use regular ChatGPT
 
@@ -36,7 +41,7 @@ If you reach a Codex usage limit, you can still use your paired Operator plugin 
 
 **Check before you download.** In the ChatGPT web workspace you want to use, open **Plugins** and look for **Add custom MCP server** under **Add**. Hosted control requires that permission and access to your own Secure MCP Tunnel. The Windows installer requires Windows 11 x64 build 26100 or later and 64-bit Python 3.15 with the `py` command and Tcl/Tk. [Check your workspace and Windows setup](docs/INSTALL.md#before-you-start)
 
-1. **Install.** Download the RC5 ZIP and its checksum file. Verify the ZIP, extract it, then run **Install.cmd** inside the extracted `windows-operator` folder as your normal Windows user. Choose **Install, update, or repair**. [Installation and checksum guide](docs/INSTALL.md)
+1. **Install.** Download the RC6 ZIP and its checksum file. Verify the ZIP, extract it, then run **Install.cmd** inside the extracted `windows-operator` folder as your normal Windows user. Choose **Install, update, or repair**. [Installation and checksum guide](docs/INSTALL.md)
 2. **Pair ChatGPT.** Prepare your private Secure MCP Tunnel and the official companion client. In Windows Setup choose **Pair ChatGPT**. Once Setup reports it is ready, create a private plugin in ChatGPT web with **Tunnel** and **OAuth**, connect it, and approve the Windows pairing prompt. The runtime key goes in Windows Setup. ChatGPT uses the tunnel ID. [Step-by-step connection guide](docs/CONNECT.md)
 3. **Approve one app to start.** In Windows Setup, select Paint, enable **Allow selected app**, choose **Vision** and **Mouse**, and click **Save app permissions**. For repeat use, **Trust selected app** creates a grant with an expiry. Folder access is configured separately under **Folder permissions…**. [App permissions](docs/CONNECT.md#3-approve-applications) · [Folder setup](docs/FOLDERS.md#approve-a-folder)
 4. **Try Paint in ChatGPT.** Keep Windows unlocked and Setup connected. Select your plugin with `@` in a new conversation. Ask it to pick a colour on a blank Paint canvas and show you the result. If you chose one-session access, approve the Windows prompt when it appears. ChatGPT may also ask to confirm tool actions. [First-run prompt and expected result](docs/CONNECT.md#first-run-paint-check)
@@ -62,6 +67,8 @@ In regular ChatGPT Instant, Operator opened Paint, selected the red swatch with 
 > Use Windows Operator with standing approval to open Paint on a blank canvas. Select the red swatch and verify it in a fresh capture. Leave the canvas blank, save nothing, and release the session.
 
 ## More prompts to try
+
+- **Check a note.** “In my approved blank editor, use attended approval to type ‘Weekend plan’ with keyboard-layout input. Read the focused field and verify the exact text. Release control.”
 
 Use disposable examples and ask ChatGPT to release control when it finishes.
 
@@ -93,11 +100,11 @@ Pair through ChatGPT web on the Windows PC. On mobile, use the same connection i
 - **A folder is missing.** Check its alias, expiry, and selected actions. After re-pairing, issue a new folder grant. If you changed location or added a tab in the managed Explorer window, close it locally and open a fresh one. [Folder permissions](docs/FOLDERS.md)
 - **Release is denied.** In two longer RC3 runs, `release` returned `native_session_denied` and `status` showed no active lease. A separate release check succeeded. Check `status` before trying more input.
 
-Compatibility varies by app, build, and launcher. Folder tools require ordinary folders on a fixed local drive. Remote deletion, linked paths, cross-grant moves, elevated windows, arbitrary shell commands, and remote software installation are outside RC5’s scope. [File limits](docs/FOLDERS.md#work-with-files-directly) · [Compatibility results](docs/VALIDATION.md)
+Compatibility varies by app, build, and launcher. Folder tools require ordinary folders on a fixed local drive. Remote deletion, linked paths, cross-grant moves, elevated windows, arbitrary shell commands, and remote software installation are outside RC6’s scope. [File limits](docs/FOLDERS.md#work-with-files-directly) · [Compatibility results](docs/VALIDATION.md)
 
 ## Support the project
 
-**Trying RC5? Tell us what worked or where it failed.** Share your Windows build, app version, whether it’s a Store or desktop install, and the action you tried. Use a blank or synthetic example when reporting a bug. [Report a bug or compatibility result](https://github.com/Lukshys/chatgpt-windows-operator/issues)
+**Trying RC6? Tell us what worked or where it failed.** Share your Windows build, app version, whether it’s a Store or desktop install, and the action you tried. Use a blank or synthetic example when reporting a bug. [Report a bug or compatibility result](https://github.com/Lukshys/chatgpt-windows-operator/issues)
 
 Windows Operator is free and open source. Stars, contributions, and optional donations are welcome. [Ko-fi](https://ko-fi.com/lukshys) · [Buy Me a Coffee](https://buymeacoffee.com/lukshys)
 

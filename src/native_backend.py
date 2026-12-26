@@ -5,6 +5,7 @@ from contextlib import closing
 from ctypes import wintypes as w
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -23,8 +24,13 @@ $refs = @([Windows.Automation.AutomationElement].Assembly.Location,
           [Windows.Point].Assembly.Location,
           [Web.Script.Serialization.JavaScriptSerializer].Assembly.Location)
 Add-Type -Path $env:WINDOWS_OPERATOR_UIA_SOURCE -ReferencedAssemblies $refs
-[WindowAccessibility]::Inspect([long]$env:WINDOWS_OPERATOR_UIA_HWND,
-                              [int]$env:WINDOWS_OPERATOR_UIA_PID, $env:WINDOWS_OPERATOR_UIA_POINTS -eq '1')
+$handle = [long]$env:WINDOWS_OPERATOR_UIA_HWND
+$processId = [int]$env:WINDOWS_OPERATOR_UIA_PID
+if ($env:WINDOWS_OPERATOR_UIA_READ -eq '1') {
+    [WindowAccessibility]::ReadFocusedText($handle, $processId)
+} else {
+    [WindowAccessibility]::Inspect($handle, $processId, $env:WINDOWS_OPERATOR_UIA_POINTS -eq '1')
+}
 """
 
 
@@ -96,7 +102,7 @@ class Windows(InstalledApplicationCatalog):
             # A failed result is not permission to try a second activation.
             raise Rejected("packaged_activation_unverified") from exc
 
-    def identity(self, hwnd, apps):
+    def identity(self, hwnd, apps, *, allow_dialog=True):
         g = self.gui
         if (not g.IsWindow(hwnd) or not g.IsWindowVisible(hwnd)
                 or g.GetAncestor(hwnd, 2) != hwnd):
@@ -111,9 +117,18 @@ class Windows(InstalledApplicationCatalog):
         if not image:
             return None
         window_class = g.GetClassName(hwnd)
-        # An app's owned popup or dialog is a separate surface. The owner can
-        # dismiss it locally before beginning another window interaction.
-        if window_class == "#32770" or g.GetWindow(hwnd, 4):  # GW_OWNER
+        owner = g.GetWindow(hwnd, 4)  # GW_OWNER
+        if owner:
+            if (not allow_dialog or "dialogs" not in self.policy.operations
+                    or not g.GetWindowLong(hwnd, -16) & 0x80000000  # WS_POPUP
+                    or g.IsWindowEnabled(owner)
+                    or tuple(self.process.GetWindowThreadProcessId(owner)) != (thread, pid)):
+                return None
+            parent = self.identity(owner, apps, allow_dialog=False)
+            if parent is None or len(parent) != 5 or parent[4] != image:
+                return None
+            return hwnd, pid, thread, window_class, image, parent
+        if window_class == "#32770":
             return None
         framed = (window_class == "ApplicationFrameWindow" and
                   os.path.normcase(image[0]) == os.path.normcase(str(self.system / "ApplicationFrameHost.exe")))
@@ -150,7 +165,8 @@ class Windows(InstalledApplicationCatalog):
                     result[f"{hwnd}:{identity[1]}"] = identity
 
         self.gui.EnumWindows(inspect, None)
-        return result
+        return {wid: target for wid, target in result.items()
+                if len(target) != 6 or result.get(f"{target[5][0]}:{target[5][1]}") == target[5]}
 
     def bounds(self, hwnd):
         g = self.gui
@@ -204,6 +220,20 @@ class Windows(InstalledApplicationCatalog):
         return (not info.flags & 0x1e and info.active == hwnd and bool(info.focus)
                 and self.gui.GetAncestor(info.focus, 2) == hwnd)
 
+    def keyboard_target(self, hwnd):
+        info = self.thread_info()
+        if (info.flags & 0x1e or info.active != hwnd or not info.focus
+                or self.gui.GetAncestor(info.focus, 2) != hwnd):
+            raise Rejected("window_focus_changed")
+        user = c.WinDLL("user32")
+        thread_id = native(user, "GetWindowThreadProcessId", w.DWORD, w.HWND,
+                           c.POINTER(w.DWORD))(info.focus, None)
+        layout = native(user, "GetKeyboardLayout", w.HANDLE, w.DWORD)(thread_id) if thread_id else None
+        if not layout:
+            raise Rejected("keyboard_layout_unavailable")
+        caps_lock = bool(native(user, "GetKeyState", w.SHORT, c.c_int)(0x14) & 1)
+        return info.focus, layout, caps_lock
+
     def pointer_ready(self, hwnd):
         info = self.thread_info()
         return (info.active == hwnd and not info.flags & 0x1e
@@ -228,8 +258,7 @@ class Windows(InstalledApplicationCatalog):
     def restore_minimized(self, hwnd):
         if self.gui.IsIconic(hwnd):
             restore = native(c.WinDLL("user32"), "ShowWindowAsync", w.BOOL, w.HWND, c.c_int)
-            return bool(restore(hwnd, 9))
-        return False
+            restore(hwnd, 9)
 
     def activation_point(self, hwnd):
         """Find an exposed title bar point. Client controls are never eligible."""
@@ -280,13 +309,13 @@ class Windows(InstalledApplicationCatalog):
             raise Rejected("window_capture_unavailable") from exc
         return data, width, height
 
-    def inspect(self, hwnd, *, with_points=False):
+    def _accessibility(self, hwnd, pid, *, with_points=False, read=False):
         self.interactive()
-        _, pid = self.process.GetWindowThreadProcessId(hwnd)
         source = Path(__file__).with_name("window_accessibility.cs")
         env = {**os.environ, "WINDOWS_OPERATOR_UIA_SOURCE": os.fspath(source),
                "WINDOWS_OPERATOR_UIA_HWND": str(hwnd), "WINDOWS_OPERATOR_UIA_PID": str(pid),
-               "WINDOWS_OPERATOR_UIA_POINTS": str(int(with_points))}
+               "WINDOWS_OPERATOR_UIA_POINTS": str(int(with_points)),
+               "WINDOWS_OPERATOR_UIA_READ": str(int(read))}
         try:
             completed = subprocess.run([str(self.system / "WindowsPowerShell/v1.0/powershell.exe"),
                                         "-NoProfile", "-NonInteractive", "-MTA", "-Command", UIA_INSPECT],
@@ -294,9 +323,30 @@ class Windows(InstalledApplicationCatalog):
                                        stdin=subprocess.DEVNULL, timeout=5, creationflags=subprocess.CREATE_NO_WINDOW)
             if len(completed.stdout) > 65536:
                 raise ValueError("Accessibility output too large")
-            controls = json.loads(completed.stdout)
-            if not isinstance(controls, list) or len(controls) > 60 or any(not isinstance(item, dict) for item in controls):
-                raise ValueError("Invalid accessibility controls")
-            return controls
+            return json.loads(completed.stdout)
         except (OSError, ValueError, subprocess.SubprocessError) as exc:
-            raise Rejected("accessibility_controls_unavailable") from exc
+            reason = "focused_text_unavailable" if read else "accessibility_controls_unavailable"
+            raise Rejected(reason) from exc
+
+    def inspect(self, hwnd, *, with_points=False):
+        _, pid = self.process.GetWindowThreadProcessId(hwnd)
+        controls = self._accessibility(hwnd, pid, with_points=with_points)
+        if not isinstance(controls, list) or len(controls) > 60 or any(not isinstance(item, dict) for item in controls):
+            raise Rejected("accessibility_controls_unavailable")
+        return controls
+
+    def read_focused_text(self, hwnd, pid):
+        focus = self.thread_info().focus
+        if not focus or self.gui.GetAncestor(focus, 2) != hwnd:
+            raise Rejected("window_focus_changed")
+        result = self._accessibility(hwnd, pid, read=True)
+        if (not isinstance(result, dict) or set(result) != {"control_id", "value", "truncated"}
+                or not isinstance(result["control_id"], str)
+                or not re.fullmatch(r"uia:-?[0-9]+(?:,-?[0-9]+){0,31}", result["control_id"])
+                or len(result["control_id"]) > 128
+                or not isinstance(result["value"], str) or len(result["value"]) > 512
+                or type(result["truncated"]) is not bool):
+            raise Rejected("focused_text_unavailable")
+        if self.thread_info().focus != focus:
+            raise Rejected("window_focus_changed")
+        return result
